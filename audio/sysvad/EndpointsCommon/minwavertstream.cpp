@@ -110,6 +110,8 @@ Return Value:
     ASSERT(m_SidebandStarted == FALSE);
 #endif  // SYSVAD_BTH_BYPASS
 
+    m_AudioBridge.Shutdown();
+
     DPF_ENTER(("[CMiniportWaveRTStream::~CMiniportWaveRTStream]"));
 } // ~CMiniportWaveRTStream
 
@@ -413,6 +415,7 @@ Return Value:
         {
             return ntStatus;
         }
+        m_AudioBridge.Initialize(m_pWfExt);
     }
     else if (!g_DoNotCreateDataFiles)
     {
@@ -1511,12 +1514,33 @@ ByteDisplacement - # of bytes to process.
 {
     ULONG bufferOffset = m_ullLinearPosition % m_ulDmaBufferSize;
 
+    DbgPrintEx(DPFLTR_DEFAULT_ID, DPFLTR_TRACE_LEVEL,
+        "SYSVAD WriteBytes: Entry  ByteDisplacement=%lu  BufferOffset=%lu  "
+        "BytesToWrite=%lu  SampleRate=%lu  Channels=%u  BitsPerSample=%u\n",
+        ByteDisplacement,
+        bufferOffset,
+        ByteDisplacement,
+        m_pWfExt->Format.nSamplesPerSec,
+        m_pWfExt->Format.nChannels,
+        m_pWfExt->Format.wBitsPerSample);
+
     // Normally this will loop no more than once for a single wrap, but if
     // many bytes have been displaced then this may loops many times.
     while (ByteDisplacement > 0)
     {
         ULONG runWrite = min(ByteDisplacement, m_ulDmaBufferSize - bufferOffset);
-            m_ToneGenerator.GenerateSine(m_pDmaBuffer + bufferOffset, runWrite);
+        if (m_AudioBridge.IsInitialized())
+        {
+            m_AudioBridge.ReadPcm(
+                m_pDmaBuffer + bufferOffset,
+                runWrite);
+        }
+        else
+        {
+            m_ToneGenerator.GenerateSine(
+                m_pDmaBuffer + bufferOffset,
+                runWrite);
+        }
         bufferOffset = (bufferOffset + runWrite) % m_ulDmaBufferSize;
         ByteDisplacement -= runWrite;
     }

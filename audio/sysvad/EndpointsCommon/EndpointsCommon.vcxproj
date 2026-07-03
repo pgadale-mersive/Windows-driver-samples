@@ -176,6 +176,7 @@
     <ClCompile Include="a2dphpminwavert.cpp" />
     <ClCompile Include="a2dphpspeakertopo.cpp" />
     <ClCompile Include="a2dphptopo.cpp" />
+    <ClCompile Include="AudioBridgeKernel.cpp" />
     <ClCompile Include="AudioModuleHelper.cpp" />
     <ClCompile Include="bthhfpmictopo.cpp" />
     <ClCompile Include="bthhfpminwavert.cpp" />
@@ -206,6 +207,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Exclude="@(ClInclude)" Include="*.h;*.hpp;*.hxx;*.hm;*.inl;*.xsd" />
+    <ClInclude Include="AudioBridgeKernel.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
