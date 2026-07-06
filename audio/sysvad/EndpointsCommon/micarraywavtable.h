@@ -15,6 +15,8 @@ Abstract:
 #ifndef _SYSVAD_MICARRAYWAVTABLE_H_
 #define _SYSVAD_MICARRAYWAVTABLE_H_
 
+#include "AudioBridgeShared.h"
+
 //
 // Mic array range.
 //
@@ -773,6 +775,36 @@ SYSVADPROPERTY_ITEM PropertiesMicArrayWaveFilter[] =
             KSPROPERTY_AUDIOEFFECTSDISCOVERY_EFFECTSLIST,
             KSPROPERTY_TYPE_GET | KSPROPERTY_TYPE_BASICSUPPORT,
             PropertyHandler_WaveFilter
+        },
+        0,
+        0,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        0
+    },
+    {
+        {
+            &KSPROPSETID_AudioBridge,
+            KSPROPERTY_AUDIOBRIDGE_CONNECT,
+            KSPROPERTY_TYPE_SET | KSPROPERTY_TYPE_BASICSUPPORT,
+            PropertyHandler_WaveFilter,
+        },
+        0,
+        0,
+        NULL,
+        NULL,
+        NULL,
+        NULL,
+        0
+    },
+    {
+        {
+            &KSPROPSETID_AudioBridge,
+            KSPROPERTY_AUDIOBRIDGE_DISCONNECT,
+            KSPROPERTY_TYPE_SET | KSPROPERTY_TYPE_BASICSUPPORT,
+            PropertyHandler_WaveFilter,
         },
         0,
         0,

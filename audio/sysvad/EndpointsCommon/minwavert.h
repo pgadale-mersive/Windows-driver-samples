@@ -150,6 +150,8 @@ private:
     PCMiniportWaveRTStream            * m_OffloadStreams;
     PCMiniportWaveRTStream            * m_LoopbackStreams;
 
+    PCMiniportWaveRTStream              m_pActiveCaptureStream;
+
     BOOL                                m_bGfxEnabled;
     PBOOL                               m_pbMuted;
     PLONG                               m_plVolumeLevel;
@@ -300,7 +302,8 @@ public:
         m_DeviceFlags(MiniportPair->DeviceFlags),
         m_pMiniportPair(MiniportPair),
         m_pAudioModules(NULL),
-        m_pPortClsNotifications(NULL)
+        m_pPortClsNotifications(NULL),
+        m_pActiveCaptureStream(NULL)
     {
         PAGED_CODE();
 
@@ -440,6 +443,11 @@ public:
     PADAPTERCOMMON GetAdapterCommObj() 
     {
         return m_pAdapterCommon; 
+    };
+
+    CMiniportWaveRTStream* GetActiveCaptureStream()
+    {
+        return m_pActiveCaptureStream;
     };
 #pragma code_seg()
 

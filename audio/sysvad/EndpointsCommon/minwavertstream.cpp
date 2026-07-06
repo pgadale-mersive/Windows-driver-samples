@@ -449,6 +449,17 @@ Return Value:
 
 //=============================================================================
 #pragma code_seg("PAGE")
+NTSTATUS
+CMiniportWaveRTStream::ConnectAudioBridge(
+    _In_ const AUDIOBRIDGE_CONNECT_DATA* ConnectData)
+{
+    PAGED_CODE();
+
+    return m_AudioBridge.Connect(ConnectData);
+}
+
+//=============================================================================
+#pragma code_seg("PAGE")
 STDMETHODIMP_(NTSTATUS)
 CMiniportWaveRTStream::NonDelegatingQueryInterface
 ( 
@@ -1513,16 +1524,6 @@ ByteDisplacement - # of bytes to process.
 --*/
 {
     ULONG bufferOffset = m_ullLinearPosition % m_ulDmaBufferSize;
-
-    DbgPrintEx(DPFLTR_DEFAULT_ID, DPFLTR_TRACE_LEVEL,
-        "SYSVAD WriteBytes: Entry  ByteDisplacement=%lu  BufferOffset=%lu  "
-        "BytesToWrite=%lu  SampleRate=%lu  Channels=%u  BitsPerSample=%u\n",
-        ByteDisplacement,
-        bufferOffset,
-        ByteDisplacement,
-        m_pWfExt->Format.nSamplesPerSec,
-        m_pWfExt->Format.nChannels,
-        m_pWfExt->Format.wBitsPerSample);
 
     // Normally this will loop no more than once for a single wrap, but if
     // many bytes have been displaced then this may loops many times.

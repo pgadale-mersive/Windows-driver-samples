@@ -19,6 +19,7 @@ Abstract:
 #include <MsApoFxProxy.h>
 #include "ContosoKeywordDetector.h"
 #include "SysVadShared.h"
+#include "AudioBridgeShared.h"
 #include "simple.h"
 #include "minwavert.h"
 #include "minwavertstream.h"
@@ -1223,6 +1224,7 @@ CMiniportWaveRT::StreamCreated
     if (IsSystemCapturePin(_Pin) || IsCellularBiDiCapturePin(_Pin))
     {
         ALLOCATE_PIN_INSTANCE_RESOURCES(m_ulSystemAllocated);
+        m_pActiveCaptureStream = _Stream;
         return STATUS_SUCCESS;
     }
     if (IsKeywordDetectorPin(_Pin))
@@ -1290,6 +1292,10 @@ CMiniportWaveRT::StreamClosed
     if (IsSystemCapturePin(_Pin) || IsCellularBiDiCapturePin(_Pin))
     {
         FREE_PIN_INSTANCE_RESOURCES(m_ulSystemAllocated);
+        if (m_pActiveCaptureStream == _Stream)
+        {
+            m_pActiveCaptureStream = NULL;
+        }
         return STATUS_SUCCESS;
     }
     if (IsKeywordDetectorPin(_Pin))
@@ -3145,6 +3151,116 @@ NTSTATUS CMiniportWaveRT::EventHandler_SoundDetectorMatchDetected
 }
 #pragma code_seg("PAGE")
 NTSTATUS
+PropertyHandler_AudioBridgeConnect
+(
+    _In_ PPCPROPERTY_REQUEST      PropertyRequest
+)
+{
+    PAGED_CODE();
+
+    if (PropertyRequest->Verb & KSPROPERTY_TYPE_BASICSUPPORT)
+    {
+        return PropertyHandler_BasicSupport(
+            PropertyRequest,
+            PropertyRequest->PropertyItem->Flags,
+            VT_ILLEGAL);
+    }
+
+    if (PropertyRequest->Verb & KSPROPERTY_TYPE_SET)
+    {
+        CMiniportWaveRT* pWaveHelper =
+            reinterpret_cast<CMiniportWaveRT*>(PropertyRequest->MajorTarget);
+
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridge KS CONNECT received");
+
+        if (pWaveHelper == NULL)
+        {
+            return STATUS_INVALID_PARAMETER;
+        }
+
+        if (PropertyRequest->Instance == NULL)
+        {
+            return STATUS_INVALID_PARAMETER;
+        }
+
+        if (PropertyRequest->InstanceSize < sizeof(AUDIOBRIDGE_CONNECT_DATA))
+        {
+            return STATUS_BUFFER_TOO_SMALL;
+        }
+
+        const AUDIOBRIDGE_CONNECT_DATA* connectData =
+            reinterpret_cast<const AUDIOBRIDGE_CONNECT_DATA*>(
+                PropertyRequest->Instance);
+
+        if (connectData->Version != AUDIOBRIDGE_CONNECT_DATA_VERSION)
+        {
+            return STATUS_INVALID_PARAMETER;
+        }
+
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "Version = %u",
+            connectData->Version);
+
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "Handle = 0x%I64x",
+            connectData->SharedSectionHandleValue);
+
+        CMiniportWaveRTStream* pStream = pWaveHelper->GetActiveCaptureStream();
+        if (pStream == NULL)
+        {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "No active capture stream");
+
+            return STATUS_DEVICE_NOT_READY;
+        }
+
+        return pStream->ConnectAudioBridge(connectData);
+    }
+
+    return STATUS_INVALID_DEVICE_REQUEST;
+}
+
+#pragma code_seg("PAGE")
+NTSTATUS
+PropertyHandler_AudioBridgeDisconnect
+(
+    _In_ PPCPROPERTY_REQUEST      PropertyRequest
+)
+{
+    PAGED_CODE();
+
+    if (PropertyRequest->Verb & KSPROPERTY_TYPE_BASICSUPPORT)
+    {
+        return PropertyHandler_BasicSupport(
+            PropertyRequest,
+            PropertyRequest->PropertyItem->Flags,
+            VT_ILLEGAL);
+    }
+
+    if (PropertyRequest->Verb & KSPROPERTY_TYPE_SET)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridge KS DISCONNECT received");
+
+        return STATUS_SUCCESS;
+    }
+
+    return STATUS_INVALID_DEVICE_REQUEST;
+}
+
+#pragma code_seg("PAGE")
+NTSTATUS
 PropertyHandler_WaveFilter
 ( 
     _In_ PPCPROPERTY_REQUEST      PropertyRequest 
@@ -3183,6 +3299,20 @@ Return Value:
         {
             case KSPROPERTY_SYSVAD_DEFAULTSTREAMEFFECTS:
                 ntStatus = pWaveHelper->PropertyHandlerEffectListRequest(PropertyRequest);
+                break;
+            default:
+                DPF(D_TERSE, ("[PropertyHandler_WaveFilter: Invalid Device Request]"));
+        }
+    }
+    else if (IsEqualGUIDAligned(*PropertyRequest->PropertyItem->Set, KSPROPSETID_AudioBridge))
+    {
+        switch (PropertyRequest->PropertyItem->Id)
+        {
+            case KSPROPERTY_AUDIOBRIDGE_CONNECT:
+                ntStatus = PropertyHandler_AudioBridgeConnect(PropertyRequest);
+                break;
+            case KSPROPERTY_AUDIOBRIDGE_DISCONNECT:
+                ntStatus = PropertyHandler_AudioBridgeDisconnect(PropertyRequest);
                 break;
             default:
                 DPF(D_TERSE, ("[PropertyHandler_WaveFilter: Invalid Device Request]"));

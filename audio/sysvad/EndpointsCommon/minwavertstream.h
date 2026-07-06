@@ -86,6 +86,10 @@ public:
         _In_  GUID                SignalProcessingMode
     );
 
+    _IRQL_requires_max_(PASSIVE_LEVEL)
+    NTSTATUS ConnectAudioBridge(
+        _In_ const AUDIOBRIDGE_CONNECT_DATA* ConnectData);
+
     // Friends
     friend class                CMiniportWaveRT;
     friend EXT_CALLBACK         TimerNotifyRT;
