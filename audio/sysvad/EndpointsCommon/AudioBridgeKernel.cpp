@@ -10,9 +10,9 @@ Abstract:
 
     Kernel-mode abstraction layer for the AudioBridge PCM source.
 
-    Phase 1: silence stub — ReadPcm() produces silence.
-    Phase 4: ObReferenceObjectByHandle on the IOCTL-caller section handle;
-             section mapping and PCM read remain deferred.
+    Phase 5: ObReferenceObjectByHandle + MmMapViewInSystemSpace in Connect();
+             MmUnmapViewInSystemSpace + ObDereferenceObject in Disconnect().
+             PCM read remains deferred.
 
 --*/
 
@@ -22,6 +22,14 @@ Abstract:
 
 namespace
 {
+typedef NTSTATUS (NTAPI *PFN_MM_MAP_VIEW_IN_SYSTEM_SPACE)(
+    _In_  PVOID    Section,
+    _Out_ PVOID*   MappedBase,
+    _Out_ PSIZE_T  ViewSize);
+
+typedef VOID (NTAPI *PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE)(
+    _In_ PVOID MappedBase);
+
 POBJECT_TYPE*
 GetMmSectionObjectType()
 {
@@ -39,6 +47,364 @@ GetMmSectionObjectType()
 
     return sectionObjectType;
 }
+
+PFN_MM_MAP_VIEW_IN_SYSTEM_SPACE
+GetMmMapViewInSystemSpace()
+{
+    static PFN_MM_MAP_VIEW_IN_SYSTEM_SPACE mapRoutine = NULL;
+    static BOOLEAN                         resolved   = FALSE;
+
+    if (!resolved)
+    {
+        UNICODE_STRING routineName;
+        RtlInitUnicodeString(&routineName, L"MmMapViewInSystemSpace");
+        mapRoutine = reinterpret_cast<PFN_MM_MAP_VIEW_IN_SYSTEM_SPACE>(
+            MmGetSystemRoutineAddress(&routineName));
+        resolved = TRUE;
+    }
+
+    return mapRoutine;
+}
+
+PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE
+GetMmUnmapViewInSystemSpace()
+{
+    static PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE unmapRoutine = NULL;
+    static BOOLEAN                           resolved     = FALSE;
+
+    if (!resolved)
+    {
+        UNICODE_STRING routineName;
+        RtlInitUnicodeString(&routineName, L"MmUnmapViewInSystemSpace");
+        unmapRoutine = reinterpret_cast<PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE>(
+            MmGetSystemRoutineAddress(&routineName));
+        resolved = TRUE;
+    }
+
+    return unmapRoutine;
+}
+
+#pragma code_seg()
+UINT32
+AudioDataAvailable(
+    _In_ UINT32 WriteOffset,
+    _In_ UINT32 ReadOffset,
+    _In_ UINT32 BufferSize)
+{
+    if (BufferSize == 0)
+    {
+        return 0;
+    }
+
+    if (WriteOffset >= ReadOffset)
+    {
+        return WriteOffset - ReadOffset;
+    }
+
+    return BufferSize - ReadOffset + WriteOffset;
+}
+
+#pragma code_seg()
+VOID
+ResetConnectContext(
+    _Inout_ AudioBridgeContext* Context)
+{
+    Context->Connected                = false;
+    Context->ConnectVersion           = 0;
+    Context->SharedSectionHandleValue = 0;
+    Context->SectionHandle            = NULL;
+    Context->SectionObject            = NULL;
+    Context->MappedView               = NULL;
+    Context->MappedViewSize           = 0;
+    Context->SectionMdl               = NULL;
+    Context->Header                   = NULL;
+    Context->AudioData                = NULL;
+}
+
+#pragma code_seg("PAGE")
+NTSTATUS
+VerifyAndLogMappedHeader(
+    _Inout_ AudioBridgeContext* Context)
+{
+    if (Context == NULL || Context->MappedView == NULL)
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if (Context->MappedViewSize < sizeof(SHARED_AUDIO_HEADER))
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: view too small (%Iu bytes, need %Iu)",
+            Context->MappedViewSize,
+            static_cast<SIZE_T>(sizeof(SHARED_AUDIO_HEADER)));
+        return STATUS_INVALID_BUFFER_SIZE;
+    }
+
+    PSHARED_AUDIO_HEADER header =
+        reinterpret_cast<PSHARED_AUDIO_HEADER>(Context->MappedView);
+
+    const UINT32 ringBufferSize = header->BufferSize;
+    const SIZE_T expectedRegionBytes =
+        static_cast<SIZE_T>(sizeof(SHARED_AUDIO_HEADER)) +
+        static_cast<SIZE_T>(ringBufferSize);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridgeKernel Mapped Header");
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "Magic = 0x%08X",
+        header->MagicNumber);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "Version = %u",
+        header->Version);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "SampleRate = %u",
+        header->SampleRate);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "Channels = %u",
+        header->Channels);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "BitsPerSample = %u",
+        header->BitsPerSample);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "TotalBufferSize = %Iu",
+        Context->MappedViewSize);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "RingBufferSize = %u",
+        ringBufferSize);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "WriteIndex = %u",
+        header->WriteOffset);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "ReadIndex = %u",
+        header->ReadOffset);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "SharedSectionHandleValue = 0x%I64x",
+        header->SharedSectionHandleValue);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "Expected region bytes = %Iu",
+        expectedRegionBytes);
+
+    NTSTATUS verifyStatus = STATUS_SUCCESS;
+
+    if (header->MagicNumber != AUDIO_SHARED_MAGIC)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: Magic mismatch (expected 0x%08X)",
+            AUDIO_SHARED_MAGIC);
+        verifyStatus = STATUS_DATA_ERROR;
+    }
+
+    if (header->Version != AUDIO_SHARED_LAYOUT_VERSION)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: Version mismatch (expected %u)",
+            AUDIO_SHARED_LAYOUT_VERSION);
+        verifyStatus = STATUS_DATA_ERROR;
+    }
+
+    if (header->SampleRate != AUDIO_SHARED_SAMPLE_RATE)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: SampleRate mismatch (expected %u)",
+            AUDIO_SHARED_SAMPLE_RATE);
+        verifyStatus = STATUS_DATA_ERROR;
+    }
+
+    if (header->Channels != AUDIO_SHARED_CHANNELS)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: Channels mismatch (expected %u)",
+            AUDIO_SHARED_CHANNELS);
+        verifyStatus = STATUS_DATA_ERROR;
+    }
+
+    if (header->BitsPerSample != AUDIO_SHARED_BITS_PER_SAMPLE)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: BitsPerSample mismatch (expected %u)",
+            AUDIO_SHARED_BITS_PER_SAMPLE);
+        verifyStatus = STATUS_DATA_ERROR;
+    }
+
+    if (ringBufferSize != AUDIO_SHARED_PCM_BUFFER_BYTES)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: RingBufferSize mismatch (expected %u)",
+            AUDIO_SHARED_PCM_BUFFER_BYTES);
+        verifyStatus = STATUS_DATA_ERROR;
+    }
+
+    if (Context->MappedViewSize < expectedRegionBytes)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: mapped view smaller than header + ring (%Iu < %Iu)",
+            Context->MappedViewSize,
+            expectedRegionBytes);
+        verifyStatus = STATUS_INVALID_BUFFER_SIZE;
+    }
+
+    if (ringBufferSize > 0 &&
+        (header->WriteOffset >= ringBufferSize || header->ReadOffset >= ringBufferSize))
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header: ring index out of range (WriteIndex=%u ReadIndex=%u RingBufferSize=%u)",
+            header->WriteOffset,
+            header->ReadOffset,
+            ringBufferSize);
+        verifyStatus = STATUS_DATA_ERROR;
+    }
+
+    if (!NT_SUCCESS(verifyStatus))
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel Mapped Header verification failed, NTSTATUS = 0x%08X",
+            verifyStatus);
+        return verifyStatus;
+    }
+
+    Context->Header    = header;
+    Context->AudioData =
+        reinterpret_cast<PUCHAR>(header) + sizeof(SHARED_AUDIO_HEADER);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridgeKernel Mapped Header verification passed");
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioData = %p",
+        Context->AudioData);
+
+    return STATUS_SUCCESS;
+}
+
+#pragma code_seg("PAGE")
+NTSTATUS
+LockMappedSectionPages(
+    _Inout_ AudioBridgeContext* Context)
+{
+    PAGED_CODE();
+
+    if (Context == NULL ||
+        Context->MappedView == NULL ||
+        Context->MappedViewSize == 0)
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if (Context->MappedViewSize > MAXULONG)
+    {
+        return STATUS_INVALID_BUFFER_SIZE;
+    }
+
+    PMDL mdl = IoAllocateMdl(
+        Context->MappedView,
+        static_cast<ULONG>(Context->MappedViewSize),
+        FALSE,
+        FALSE,
+        NULL);
+
+    if (mdl == NULL)
+    {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    NTSTATUS lockStatus = STATUS_SUCCESS;
+
+    __try
+    {
+        MmProbeAndLockPages(mdl, KernelMode, IoModifyAccess);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        lockStatus = GetExceptionCode();
+    }
+
+    if (!NT_SUCCESS(lockStatus))
+    {
+        IoFreeMdl(mdl);
+        return lockStatus;
+    }
+
+    PVOID lockedBase = MmGetSystemAddressForMdlSafe(mdl, NormalPagePriority);
+    if (lockedBase == NULL)
+    {
+        MmUnlockPages(mdl);
+        IoFreeMdl(mdl);
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    Context->SectionMdl = mdl;
+    Context->Header =
+        reinterpret_cast<PSHARED_AUDIO_HEADER>(lockedBase);
+    Context->AudioData =
+        reinterpret_cast<PUCHAR>(lockedBase) + sizeof(SHARED_AUDIO_HEADER);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridgeKernel::Connect() locked section pages, system base = %p",
+        lockedBase);
+
+    return STATUS_SUCCESS;
+}
 }
 
 //=============================================================================
@@ -50,14 +416,8 @@ AudioBridgeKernel::AudioBridgeKernel()
 {
     PAGED_CODE();
 
-    m_Context.Connected                 = false;
-    m_Context.ConnectVersion            = 0;
-    m_Context.SharedSectionHandleValue  = 0;
-    m_Context.SectionHandle             = nullptr;
-    m_Context.SectionObject             = nullptr;
-    m_Context.MappedView                = nullptr;
-    m_Context.Header                    = nullptr;
-    m_Context.AudioData                 = nullptr;
+    KeInitializeSpinLock(&m_ContextLock);
+    ResetConnectContext(&m_Context);
 }
 
 //=============================================================================
@@ -75,17 +435,7 @@ AudioBridgeKernel::Initialize(
 
     m_Format = WaveFormat;
 
-    //
-    // Reset the entire context so a fresh Connect() starts from a clean slate.
-    //
-    m_Context.Connected                 = false;
-    m_Context.ConnectVersion            = 0;
-    m_Context.SharedSectionHandleValue  = 0;
-    m_Context.SectionHandle             = nullptr;
-    m_Context.SectionObject             = nullptr;
-    m_Context.MappedView                = nullptr;
-    m_Context.Header                    = nullptr;
-    m_Context.AudioData                 = nullptr;
+    ResetConnectContext(&m_Context);
 
     m_Initialized = TRUE;
 
@@ -109,8 +459,8 @@ AudioBridgeKernel::Shutdown()
 //
 // Connect
 //
-// References the user-mode section handle in the IOCTL-caller process via
-// ObReferenceObjectByHandle.  The section is not mapped yet.
+// 1. ObReferenceObjectByHandle on the IOCTL-caller section handle.
+// 2. MmMapViewInSystemSpace on the referenced SECTION object.
 //
 #pragma code_seg("PAGE")
 NTSTATUS
@@ -147,21 +497,14 @@ AudioBridgeKernel::Connect(
         return STATUS_INVALID_HANDLE;
     }
 
-    //
-    // Drop any prior connection before referencing a new section object.
-    //
-    if (m_Context.SectionObject != NULL || m_Context.Connected)
-    {
-        DbgPrintEx(
-            DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
-            "AudioBridgeKernel::Connect() releasing prior connection");
-        Disconnect();
-    }
+    Disconnect();
 
-    m_Context.ConnectVersion           = ConnectData->Version;
-    m_Context.SharedSectionHandleValue = ConnectData->SharedSectionHandleValue;
-    m_Context.SectionHandle            =
+    AudioBridgeContext pendingContext;
+    RtlZeroMemory(&pendingContext, sizeof(pendingContext));
+
+    pendingContext.ConnectVersion           = ConnectData->Version;
+    pendingContext.SharedSectionHandleValue = ConnectData->SharedSectionHandleValue;
+    pendingContext.SectionHandle            =
         reinterpret_cast<HANDLE>(ConnectData->SharedSectionHandleValue);
 
     DbgPrintEx(
@@ -173,13 +516,13 @@ AudioBridgeKernel::Connect(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
         "Version = %u",
-        m_Context.ConnectVersion);
+        pendingContext.ConnectVersion);
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
         "Received handle = 0x%p",
-        m_Context.SectionHandle);
+        pendingContext.SectionHandle);
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
@@ -194,18 +537,12 @@ AudioBridgeKernel::Connect(
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() MmSectionObjectType is unavailable");
 
-        m_Context.ConnectVersion           = 0;
-        m_Context.SharedSectionHandleValue = 0;
-        m_Context.SectionHandle            = NULL;
-        m_Context.SectionObject            = NULL;
-        m_Context.Connected                = false;
-
         return STATUS_PROCEDURE_NOT_FOUND;
     }
 
     PVOID sectionObject = NULL;
     const NTSTATUS referenceStatus = ObReferenceObjectByHandle(
-        m_Context.SectionHandle,
+        pendingContext.SectionHandle,
         SECTION_MAP_READ | SECTION_MAP_WRITE,
         *sectionObjectType,
         UserMode,
@@ -220,17 +557,10 @@ AudioBridgeKernel::Connect(
             "AudioBridgeKernel::Connect() ObReferenceObjectByHandle failed, NTSTATUS = 0x%08X",
             referenceStatus);
 
-        m_Context.ConnectVersion           = 0;
-        m_Context.SharedSectionHandleValue = 0;
-        m_Context.SectionHandle            = NULL;
-        m_Context.SectionObject            = NULL;
-        m_Context.Connected                = false;
-
         return referenceStatus;
     }
 
-    m_Context.SectionObject = sectionObject;
-    m_Context.Connected     = true;
+    pendingContext.SectionObject = sectionObject;
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
@@ -241,7 +571,100 @@ AudioBridgeKernel::Connect(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
         "SectionObject = %p",
-        m_Context.SectionObject);
+        pendingContext.SectionObject);
+
+    PVOID mappedView = NULL;
+    SIZE_T viewSize  = 0;
+
+    PFN_MM_MAP_VIEW_IN_SYSTEM_SPACE mapRoutine = GetMmMapViewInSystemSpace();
+    if (mapRoutine == NULL)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect() MmMapViewInSystemSpace is unavailable");
+
+        ObDereferenceObject(pendingContext.SectionObject);
+        return STATUS_PROCEDURE_NOT_FOUND;
+    }
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridgeKernel::Connect() calling MmMapViewInSystemSpace");
+
+    const NTSTATUS mapStatus = mapRoutine(
+        pendingContext.SectionObject,
+        &mappedView,
+        &viewSize);
+
+    if (!NT_SUCCESS(mapStatus))
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect() MmMapViewInSystemSpace failed, NTSTATUS = 0x%08X",
+            mapStatus);
+
+        ObDereferenceObject(pendingContext.SectionObject);
+        return mapStatus;
+    }
+
+    pendingContext.MappedView     = mappedView;
+    pendingContext.MappedViewSize = viewSize;
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridgeKernel::Connect() MmMapViewInSystemSpace succeeded");
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "MappedView = %p",
+        pendingContext.MappedView);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "MappedViewSize = %Iu",
+        pendingContext.MappedViewSize);
+
+    const NTSTATUS verifyStatus = VerifyAndLogMappedHeader(&pendingContext);
+    if (!NT_SUCCESS(verifyStatus))
+    {
+        PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE unmapRoutine = GetMmUnmapViewInSystemSpace();
+        if (unmapRoutine != NULL)
+        {
+            unmapRoutine(pendingContext.MappedView);
+        }
+
+        ObDereferenceObject(pendingContext.SectionObject);
+        return verifyStatus;
+    }
+
+    const NTSTATUS lockStatus = LockMappedSectionPages(&pendingContext);
+    if (!NT_SUCCESS(lockStatus))
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect() LockMappedSectionPages failed, NTSTATUS = 0x%08X",
+            lockStatus);
+
+        PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE unmapRoutine = GetMmUnmapViewInSystemSpace();
+        if (unmapRoutine != NULL)
+        {
+            unmapRoutine(pendingContext.MappedView);
+        }
+
+        ObDereferenceObject(pendingContext.SectionObject);
+        return lockStatus;
+    }
+
+    pendingContext.Connected = true;
+
+    PublishContextUnderLock(&pendingContext);
 
     return STATUS_SUCCESS;
 }
@@ -250,7 +673,8 @@ AudioBridgeKernel::Connect(
 //
 // Disconnect
 //
-// Releases the referenced section object.  Does not close the user-mode handle.
+// 1. Detach context under spinlock (non-paged).
+// 2. MmUnmapViewInSystemSpace / ObDereferenceObject at PASSIVE_LEVEL.
 //
 #pragma code_seg("PAGE")
 VOID
@@ -258,37 +682,93 @@ AudioBridgeKernel::Disconnect()
 {
     PAGED_CODE();
 
-    if (m_Context.SectionObject != NULL)
+    PVOID mappedView    = NULL;
+    PVOID sectionObject = NULL;
+    PMDL  sectionMdl    = NULL;
+
+    DetachContextUnderLock(&mappedView, &sectionObject, &sectionMdl);
+
+    if (sectionMdl != NULL)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Disconnect() unlocking section MDL = %p",
+            sectionMdl);
+
+        MmUnlockPages(sectionMdl);
+        IoFreeMdl(sectionMdl);
+    }
+
+    if (mappedView != NULL)
+    {
+        PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE unmapRoutine = GetMmUnmapViewInSystemSpace();
+        if (unmapRoutine != NULL)
+        {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "AudioBridgeKernel::Disconnect() unmapping MappedView = %p",
+                mappedView);
+
+            unmapRoutine(mappedView);
+        }
+        else
+        {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "AudioBridgeKernel::Disconnect() MmUnmapViewInSystemSpace is unavailable");
+        }
+    }
+
+    if (sectionObject != NULL)
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Disconnect() releasing SectionObject = %p",
-            m_Context.SectionObject);
+            sectionObject);
 
-        ObDereferenceObject(m_Context.SectionObject);
-        m_Context.SectionObject = NULL;
+        ObDereferenceObject(sectionObject);
     }
-    else if (m_Context.Connected)
-    {
-        DbgPrintEx(
-            DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
-            "AudioBridgeKernel::Disconnect() no SectionObject to release");
-    }
-
-    m_Context.Connected                = false;
-    m_Context.ConnectVersion           = 0;
-    m_Context.SharedSectionHandleValue = 0;
-    m_Context.SectionHandle            = NULL;
-    m_Context.MappedView               = NULL;
-    m_Context.Header                   = NULL;
-    m_Context.AudioData                = NULL;
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
         "AudioBridgeKernel::Disconnect() complete");
+}
+
+//=============================================================================
+#pragma code_seg()
+VOID
+AudioBridgeKernel::PublishContextUnderLock(
+    _In_ const AudioBridgeContext* PendingContext)
+{
+    KIRQL oldIrql;
+
+    KeAcquireSpinLock(&m_ContextLock, &oldIrql);
+    m_Context = *PendingContext;
+    KeReleaseSpinLock(&m_ContextLock, oldIrql);
+}
+
+#pragma code_seg()
+VOID
+AudioBridgeKernel::DetachContextUnderLock(
+    _Out_ PVOID* MappedView,
+    _Out_ PVOID* SectionObject,
+    _Out_ PMDL*  SectionMdl)
+{
+    KIRQL oldIrql;
+
+    KeAcquireSpinLock(&m_ContextLock, &oldIrql);
+
+    *MappedView    = m_Context.MappedView;
+    *SectionObject = m_Context.SectionObject;
+    *SectionMdl    = m_Context.SectionMdl;
+    ResetConnectContext(&m_Context);
+
+    KeReleaseSpinLock(&m_ContextLock, oldIrql);
 }
 
 //=============================================================================
@@ -303,12 +783,76 @@ AudioBridgeKernel::ReadPcm(
     _Out_writes_bytes_(BytesRequested) PVOID Buffer,
     _In_                               ULONG BytesRequested)
 {
-    if (!m_Initialized)
+    if (!m_Initialized || Buffer == NULL || BytesRequested == 0)
     {
-        return STATUS_UNSUCCESSFUL;
+        if (Buffer != NULL && BytesRequested > 0)
+        {
+            RtlZeroMemory(Buffer, BytesRequested);
+        }
+
+        return m_Initialized ? STATUS_SUCCESS : STATUS_UNSUCCESSFUL;
     }
 
-    RtlZeroMemory(Buffer, BytesRequested);
+    KIRQL oldIrql;
+    KeAcquireSpinLock(&m_ContextLock, &oldIrql);
+
+    if (!m_Context.Connected ||
+        m_Context.Header == NULL ||
+        m_Context.AudioData == NULL)
+    {
+        KeReleaseSpinLock(&m_ContextLock, oldIrql);
+        RtlZeroMemory(Buffer, BytesRequested);
+        return STATUS_SUCCESS;
+    }
+
+    PSHARED_AUDIO_HEADER header = m_Context.Header;
+    PUCHAR               pcm    = m_Context.AudioData;
+    const UINT32         bufSize = header->BufferSize;
+
+    if (bufSize == 0)
+    {
+        KeReleaseSpinLock(&m_ContextLock, oldIrql);
+        RtlZeroMemory(Buffer, BytesRequested);
+        return STATUS_SUCCESS;
+    }
+
+    const UINT32 writeIndex =
+        ReadULongAcquire(reinterpret_cast<volatile ULONG*>(&header->WriteOffset));
+    UINT32 readIndex = header->ReadOffset;
+
+    const UINT32 availableBytes =
+        AudioDataAvailable(writeIndex, readIndex, bufSize);
+    const ULONG bytesToCopy = min(BytesRequested, availableBytes);
+
+    if (bytesToCopy > 0)
+    {
+        const ULONG tailBytes = bufSize - readIndex;
+        const ULONG firstSeg  = min(bytesToCopy, tailBytes);
+
+        RtlCopyMemory(Buffer, pcm + readIndex, firstSeg);
+
+        if (firstSeg < bytesToCopy)
+        {
+            RtlCopyMemory(
+                reinterpret_cast<PUCHAR>(Buffer) + firstSeg,
+                pcm,
+                bytesToCopy - firstSeg);
+        }
+
+        readIndex = (readIndex + bytesToCopy) % bufSize;
+        WriteULongRelease(
+            reinterpret_cast<volatile ULONG*>(&header->ReadOffset),
+            readIndex);
+    }
+
+    KeReleaseSpinLock(&m_ContextLock, oldIrql);
+
+    if (bytesToCopy < BytesRequested)
+    {
+        RtlZeroMemory(
+            reinterpret_cast<PUCHAR>(Buffer) + bytesToCopy,
+            BytesRequested - bytesToCopy);
+    }
 
     return STATUS_SUCCESS;
 }

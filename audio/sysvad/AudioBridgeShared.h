@@ -36,4 +36,34 @@ typedef struct _AUDIOBRIDGE_CONNECT_DATA
     UINT64 SharedSectionHandleValue;
 } AUDIOBRIDGE_CONNECT_DATA, *PAUDIOBRIDGE_CONNECT_DATA;
 
+//
+// Shared PCM region layout (must match AudioBridgeCommon\AudioSharedRegion.h).
+//
+#define AUDIO_SHARED_MAGIC              0x41425244u // "ABRD"
+#define AUDIO_SHARED_LAYOUT_VERSION     1u
+#define AUDIO_SHARED_SAMPLE_RATE        48000u
+#define AUDIO_SHARED_CHANNELS           2u
+#define AUDIO_SHARED_BITS_PER_SAMPLE    16u
+#define AUDIO_SHARED_PCM_BUFFER_BYTES   (1024u * 1024u)
+
+#pragma pack(push, 1)
+typedef struct _SHARED_AUDIO_HEADER
+{
+    UINT32 MagicNumber;
+    UINT32 Version;
+    UINT32 SampleRate;
+    UINT32 Channels;
+    UINT32 BitsPerSample;
+    UINT32 BufferSize;                 // PCM ring size in bytes
+    UINT32 WriteOffset;                // producer write index into PCM ring
+    UINT32 ReadOffset;                 // consumer read index into PCM ring
+    UINT64 SharedSectionHandleValue;
+} SHARED_AUDIO_HEADER, *PSHARED_AUDIO_HEADER;
+#pragma pack(pop)
+
+C_ASSERT(sizeof(SHARED_AUDIO_HEADER) == 40);
+
+#define AUDIO_SHARED_REGION_BYTES \
+    (sizeof(SHARED_AUDIO_HEADER) + AUDIO_SHARED_PCM_BUFFER_BYTES)
+
 #endif // _AUDIOBRIDGESHARED_H_

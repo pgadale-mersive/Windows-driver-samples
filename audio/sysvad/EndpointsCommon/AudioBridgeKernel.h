@@ -12,8 +12,9 @@ Abstract:
 
     Phase 1: silence stub — ReadPcm() produces silence.
     Phase 2: context and API expanded; shared-memory mapping deferred to Phase 3.
-    Phase 4: ObReferenceObjectByHandle on the IOCTL-caller's section handle;
-             section mapping and PCM read remain deferred.
+    Phase 4: ObReferenceObjectByHandle on the IOCTL-caller's section handle.
+    Phase 5: MmMapViewInSystemSpace in Connect(); unmap in Disconnect().
+    Phase 6: verify and log mapped shared-memory header in Connect().
 
 --*/
 
@@ -23,28 +24,22 @@ Abstract:
 #include "AudioBridgeShared.h"
 
 //
-// Forward declaration.  The full definition lives in AudioBridgeShared.h and
-// is included only by the translation units that actually use the fields.
-//
-struct SharedAudioHeader;
-
-//
 // Per-connection context carried by AudioBridgeKernel.
-// SectionObject is obtained via ObReferenceObjectByHandle in the IOCTL-caller's
-// process context.  MappedView / Header / AudioData are populated in a later phase.
 //
 struct AudioBridgeContext
 {
-    bool              Connected;                // true after section object is referenced
+    bool               Connected;
 
-    UINT32            ConnectVersion;
-    UINT64            SharedSectionHandleValue; // raw value from CONNECT payload
+    UINT32             ConnectVersion;
+    UINT64             SharedSectionHandleValue;
 
-    HANDLE            SectionHandle;            // IOCTL-caller user-mode section handle
-    PVOID             SectionObject;            // referenced SECTION object (ObDereference on disconnect)
-    PVOID             MappedView;               // kernel VA of the mapped section (future phase)
-    SharedAudioHeader* Header;                  // typed overlay of the start of MappedView
-    PUCHAR            AudioData;                // pointer to the PCM ring inside MappedView
+    HANDLE             SectionHandle;
+    PVOID              SectionObject;
+    PVOID              MappedView;
+    SIZE_T             MappedViewSize;
+    PMDL               SectionMdl;
+    PSHARED_AUDIO_HEADER Header;
+    PUCHAR             AudioData;
 };
 
 //=============================================================================
@@ -80,8 +75,8 @@ public:
     VOID Shutdown();
 
     //
-    // References the user-mode section handle supplied in the CONNECT payload.
-    // The handle must be valid in the IOCTL-calling process.  No mapping is performed.
+    // References the IOCTL-caller section handle, maps the section into system
+    // space, and stores the mapped base address.  PCM read is deferred.
     //
     _IRQL_requires_max_(PASSIVE_LEVEL)
     NTSTATUS Connect(
@@ -97,7 +92,7 @@ public:
 
     //
     // Called from WriteBytes() at DISPATCH_LEVEL.
-    // Returns silence regardless of connection state until mapping is implemented.
+    // Reads PCM from the mapped shared ring when connected; otherwise silence.
     //
     _IRQL_requires_max_(DISPATCH_LEVEL)
     NTSTATUS ReadPcm(
@@ -123,9 +118,24 @@ public:
     }
 
 private:
+    //
+    // Spinlock helpers — non-paged because KeAcquireSpinLock raises IRQL to
+    // DISPATCH_LEVEL.
+    //
+    _IRQL_requires_max_(DISPATCH_LEVEL)
+    VOID PublishContextUnderLock(
+        _In_ const AudioBridgeContext* PendingContext);
+
+    _IRQL_requires_max_(DISPATCH_LEVEL)
+    VOID DetachContextUnderLock(
+        _Out_ PVOID* MappedView,
+        _Out_ PVOID* SectionObject,
+        _Out_ PMDL*  SectionMdl);
+
     BOOLEAN               m_Initialized;
     PWAVEFORMATEXTENSIBLE m_Format;
     AudioBridgeContext    m_Context;
+    KSPIN_LOCK            m_ContextLock;
 };
 
 #endif // _SYSVAD_AUDIOBRIDGEKERNEL_H_
