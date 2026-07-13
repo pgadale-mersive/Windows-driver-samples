@@ -460,6 +460,16 @@ CMiniportWaveRTStream::ConnectAudioBridge(
 
 //=============================================================================
 #pragma code_seg("PAGE")
+VOID
+CMiniportWaveRTStream::DisconnectAudioBridge()
+{
+    PAGED_CODE();
+
+    m_AudioBridge.Disconnect();
+}
+
+//=============================================================================
+#pragma code_seg("PAGE")
 STDMETHODIMP_(NTSTATUS)
 CMiniportWaveRTStream::NonDelegatingQueryInterface
 ( 

@@ -90,6 +90,9 @@ public:
     NTSTATUS ConnectAudioBridge(
         _In_ const AUDIOBRIDGE_CONNECT_DATA* ConnectData);
 
+    _IRQL_requires_max_(PASSIVE_LEVEL)
+    VOID DisconnectAudioBridge();
+
     // Friends
     friend class                CMiniportWaveRT;
     friend EXT_CALLBACK         TimerNotifyRT;

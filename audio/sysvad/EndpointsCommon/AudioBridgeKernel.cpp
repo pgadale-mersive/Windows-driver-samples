@@ -542,6 +542,29 @@ AudioBridgeKernel::Connect(
         return STATUS_INVALID_HANDLE;
     }
 
+    // Idempotent refresh: same section handle already mapped on this stream.
+    // Lets user-mode probe CONNECT without remapping mid-session.
+    {
+        KIRQL oldIrql;
+        KeAcquireSpinLock(&m_ContextLock, &oldIrql);
+        const BOOLEAN alreadyConnected =
+            m_Context.Connected &&
+            m_Context.SharedSectionHandleValue ==
+                ConnectData->SharedSectionHandleValue &&
+            m_Context.Header != NULL &&
+            m_Context.AudioData != NULL;
+        KeReleaseSpinLock(&m_ContextLock, oldIrql);
+
+        if (alreadyConnected)
+        {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_INFO_LEVEL,
+                "AudioBridgeKernel::Connect already connected (same handle) — no-op\n");
+            return STATUS_SUCCESS;
+        }
+    }
+
     Disconnect();
 
     AudioBridgeContext pendingContext;
@@ -739,12 +762,36 @@ AudioBridgeKernel::Connect(
 
     pendingContext.Connected = true;
 
+    // Fresh session: empty ring, no stale PCM from a prior capture client.
+    if (pendingContext.Header != NULL && pendingContext.AudioData != NULL &&
+        pendingContext.Header->BufferSize > 0)
+    {
+        RtlZeroMemory(
+            pendingContext.AudioData,
+            pendingContext.Header->BufferSize);
+        WriteULongRelease(
+            reinterpret_cast<volatile ULONG*>(&pendingContext.Header->WriteOffset),
+            0);
+        WriteULongRelease(
+            reinterpret_cast<volatile ULONG*>(&pendingContext.Header->ReadOffset),
+            0);
+
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_INFO_LEVEL,
+            "AudioBridgeKernel::Connect ring reset (ReadOffset=0 WriteOffset=0)\n");
+    }
+
+    m_ReadPcmCallCount = 0;
+    m_ReadPcmUnderrunCount = 0;
+    m_ReadPcmBytesReadTotal = 0;
+
     PublishContextUnderLock(&pendingContext);
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
-        DPFLTR_TRACE_LEVEL,
-        "AudioBridgeKernel::Connect returning STATUS_SUCCESS");
+        DPFLTR_INFO_LEVEL,
+        "AudioBridgeKernel::Connect returning STATUS_SUCCESS\n");
 
     return STATUS_SUCCESS;
 }
@@ -766,15 +813,41 @@ AudioBridgeKernel::Disconnect()
     PVOID sectionObject = NULL;
     PMDL  sectionMdl    = NULL;
 
+    // Detach first so ReadPcm immediately sees Connected=false.
     DetachContextUnderLock(&mappedView, &sectionObject, &sectionMdl);
+
+    m_ReadPcmCallCount = 0;
+    m_ReadPcmUnderrunCount = 0;
+    m_ReadPcmBytesReadTotal = 0;
+
+    // Clear shared ring before unmap so the next CONNECT starts empty.
+    if (mappedView != NULL)
+    {
+        PSHARED_AUDIO_HEADER header =
+            reinterpret_cast<PSHARED_AUDIO_HEADER>(mappedView);
+        if (header->BufferSize > 0)
+        {
+            PUCHAR audioData =
+                reinterpret_cast<PUCHAR>(header) + sizeof(SHARED_AUDIO_HEADER);
+            RtlZeroMemory(audioData, header->BufferSize);
+            WriteULongRelease(
+                reinterpret_cast<volatile ULONG*>(&header->WriteOffset),
+                0);
+            WriteULongRelease(
+                reinterpret_cast<volatile ULONG*>(&header->ReadOffset),
+                0);
+        }
+    }
 
     if (sectionMdl != NULL)
     {
+#if AUDIO_BRIDGE_KERNEL_DEBUG
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Disconnect() unlocking section MDL = %p",
             sectionMdl);
+#endif
 
         MmUnlockPages(sectionMdl);
         IoFreeMdl(sectionMdl);
@@ -785,11 +858,13 @@ AudioBridgeKernel::Disconnect()
         PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE unmapRoutine = GetMmUnmapViewInSystemSpace();
         if (unmapRoutine != NULL)
         {
+#if AUDIO_BRIDGE_KERNEL_DEBUG
             DbgPrintEx(
                 DPFLTR_DEFAULT_ID,
                 DPFLTR_TRACE_LEVEL,
                 "AudioBridgeKernel::Disconnect() unmapping MappedView = %p",
                 mappedView);
+#endif
 
             unmapRoutine(mappedView);
         }
@@ -797,26 +872,28 @@ AudioBridgeKernel::Disconnect()
         {
             DbgPrintEx(
                 DPFLTR_DEFAULT_ID,
-                DPFLTR_TRACE_LEVEL,
-                "AudioBridgeKernel::Disconnect() MmUnmapViewInSystemSpace is unavailable");
+                DPFLTR_INFO_LEVEL,
+                "AudioBridgeKernel::Disconnect() MmUnmapViewInSystemSpace is unavailable\n");
         }
     }
 
     if (sectionObject != NULL)
     {
+#if AUDIO_BRIDGE_KERNEL_DEBUG
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Disconnect() releasing SectionObject = %p",
             sectionObject);
+#endif
 
         ObDereferenceObject(sectionObject);
     }
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
-        DPFLTR_TRACE_LEVEL,
-        "AudioBridgeKernel::Disconnect() complete");
+        DPFLTR_INFO_LEVEL,
+        "AudioBridgeKernel::Disconnect complete (Connected=false, ring cleared)\n");
 }
 
 //=============================================================================
@@ -1033,6 +1110,16 @@ AudioBridgeKernel::ReadPcm(
             (int)samples[12], (int)samples[13], (int)samples[14], (int)samples[15]);
     }
 #endif
+
+    if (callCount == 1 && bytesToCopy > 0)
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_INFO_LEVEL,
+            "AudioBridgeKernel::ReadPcm first packet after CONNECT "
+            "bytesRead=%lu\n",
+            bytesToCopy);
+    }
 
     return STATUS_SUCCESS;
 }

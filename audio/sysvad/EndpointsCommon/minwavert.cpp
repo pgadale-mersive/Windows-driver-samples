@@ -1294,7 +1294,15 @@ CMiniportWaveRT::StreamClosed
         FREE_PIN_INSTANCE_RESOURCES(m_ulSystemAllocated);
         if (m_pActiveCaptureStream == _Stream)
         {
+            // Tear down AudioBridge before clearing the active pointer so the
+            // next capture session must CONNECT fresh (no stale Connected=true).
+            _Stream->DisconnectAudioBridge();
             m_pActiveCaptureStream = NULL;
+
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_INFO_LEVEL,
+                "AudioBridge: active capture stream closed — DISCONNECT\n");
         }
         return STATUS_SUCCESS;
     }
@@ -3299,10 +3307,24 @@ PropertyHandler_AudioBridgeDisconnect
 
     if (PropertyRequest->Verb & KSPROPERTY_TYPE_SET)
     {
+        CMiniportWaveRT* pWaveHelper =
+            reinterpret_cast<CMiniportWaveRT*>(PropertyRequest->MajorTarget);
+
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
-            "AudioBridge KS DISCONNECT received");
+            DPFLTR_INFO_LEVEL,
+            "AudioBridge KS DISCONNECT received\n");
+
+        if (pWaveHelper == NULL)
+        {
+            return STATUS_INVALID_PARAMETER;
+        }
+
+        CMiniportWaveRTStream* pStream = pWaveHelper->GetActiveCaptureStream();
+        if (pStream != NULL)
+        {
+            pStream->DisconnectAudioBridge();
+        }
 
         return STATUS_SUCCESS;
     }
