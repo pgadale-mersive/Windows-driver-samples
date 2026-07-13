@@ -120,7 +120,7 @@ Return Value:
 {
     PAGED_CODE();
 
-    //DPF_ENTER(("[CMiniportWaveRT::~CMiniportWaveRT]"));
+    DPF_ENTER(("[CMiniportWaveRT::~CMiniportWaveRT]"));
 
     if (m_pDeviceFormat)
     {
@@ -381,7 +381,7 @@ Return Value:
     ASSERT(UnknownAdapter_);
     ASSERT(Port_);
 
-    //DPF_ENTER(("[CMiniportWaveRT::Init]"));
+    DPF_ENTER(("[CMiniportWaveRT::Init]"));
 
     NTSTATUS ntStatus = STATUS_SUCCESS;
     size_t   size;
@@ -1392,6 +1392,8 @@ Remarks
 {
     PAGED_CODE();
     
+    DPF_ENTER(("[CMiniportWaveRT::GetAttributesFromAttributeList]"));
+
     size_t cbRemaining = _Size;
 
     *_pSignalProcessingMode = AUDIO_SIGNALPROCESSINGMODE_DEFAULT;
@@ -2113,7 +2115,9 @@ CMiniportWaveRT::PropertyHandlerProposedFormat2
     ULONG                   i;
 
     PAGED_CODE();
-        
+
+    DPF_ENTER(("[CMiniportWaveRT::PropertyHandlerProposedFormat2]"));
+    
     // All properties handled by this handler require at least a KSP_PIN descriptor.
 
     // Verify instance data stores at least KSP_PIN fields beyond KSPPROPERTY.

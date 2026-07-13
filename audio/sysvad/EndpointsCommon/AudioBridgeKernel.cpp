@@ -21,6 +21,18 @@ Abstract:
 #include "AudioBridgeKernel.h"
 #include "AudioBridgeShared.h"
 
+// Verbose operational spam (ReadPcm counters, NOT CONNECTED, header dumps).
+#ifndef AUDIO_BRIDGE_KERNEL_DEBUG
+#define AUDIO_BRIDGE_KERNEL_DEBUG 0
+#endif
+
+// Temporary bit-perfect PCM sample dumps (every 500th successful read).
+#ifndef AUDIO_BRIDGE_PCM_VERIFY
+#define AUDIO_BRIDGE_PCM_VERIFY 1
+#endif
+
+#define AUDIO_BRIDGE_PCM_VERIFY_INTERVAL 500ULL
+
 namespace
 {
 typedef NTSTATUS (NTAPI *PFN_MM_MAP_VIEW_IN_SYSTEM_SPACE)(
@@ -153,8 +165,19 @@ VerifyAndLogMappedHeader(
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
+        DPFLTR_INFO_LEVEL,
+        "AudioBridgeKernel Mapped Header verification "
+        "SampleRate=%u Channels=%u BitsPerSample=%u RingBufferSize=%u\n",
+        header->SampleRate,
+        header->Channels,
+        header->BitsPerSample,
+        ringBufferSize);
+
+#if AUDIO_BRIDGE_KERNEL_DEBUG
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
-        "AudioBridgeKernel Mapped Header PRATEEK");
+        "AudioBridgeKernel Mapped Header");
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
@@ -221,6 +244,7 @@ VerifyAndLogMappedHeader(
         DPFLTR_TRACE_LEVEL,
         "Expected region bytes = %Iu",
         expectedRegionBytes);
+#endif
 
     NTSTATUS verifyStatus = STATUS_SUCCESS;
 
@@ -228,7 +252,7 @@ VerifyAndLogMappedHeader(
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
+            DPFLTR_INFO_LEVEL,
             "AudioBridgeKernel Mapped Header: Magic mismatch (expected 0x%08X)",
             AUDIO_SHARED_MAGIC);
         verifyStatus = STATUS_DATA_ERROR;
@@ -238,7 +262,7 @@ VerifyAndLogMappedHeader(
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
+            DPFLTR_INFO_LEVEL,
             "AudioBridgeKernel Mapped Header: Version mismatch (expected %u)",
             AUDIO_SHARED_LAYOUT_VERSION);
         verifyStatus = STATUS_DATA_ERROR;
@@ -248,22 +272,19 @@ VerifyAndLogMappedHeader(
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
+            DPFLTR_INFO_LEVEL,
             "AudioBridgeKernel Mapped Header: SampleRate mismatch (expected %u)",
             AUDIO_SHARED_SAMPLE_RATE);
         verifyStatus = STATUS_DATA_ERROR;
     }
 
-    if (header->Channels != AUDIO_SHARED_CHANNELS_MONO &&
-        header->Channels != AUDIO_SHARED_CHANNELS_STEREO)
+    if (header->Channels != AUDIO_SHARED_CHANNELS)
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
-            "AudioBridgeKernel Mapped Header: Channels mismatch (got %u; accepted %u or %u)",
-            header->Channels,
-            AUDIO_SHARED_CHANNELS_MONO,
-            AUDIO_SHARED_CHANNELS_STEREO);
+            DPFLTR_INFO_LEVEL,
+            "AudioBridgeKernel Mapped Header: Channels mismatch (expected %u)",
+            AUDIO_SHARED_CHANNELS);
         verifyStatus = STATUS_DATA_ERROR;
     }
 
@@ -271,7 +292,7 @@ VerifyAndLogMappedHeader(
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
+            DPFLTR_INFO_LEVEL,
             "AudioBridgeKernel Mapped Header: BitsPerSample mismatch (expected %u)",
             AUDIO_SHARED_BITS_PER_SAMPLE);
         verifyStatus = STATUS_DATA_ERROR;
@@ -281,7 +302,7 @@ VerifyAndLogMappedHeader(
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
+            DPFLTR_INFO_LEVEL,
             "AudioBridgeKernel Mapped Header: RingBufferSize mismatch (expected %u)",
             AUDIO_SHARED_PCM_BUFFER_BYTES);
         verifyStatus = STATUS_DATA_ERROR;
@@ -291,7 +312,7 @@ VerifyAndLogMappedHeader(
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
+            DPFLTR_INFO_LEVEL,
             "AudioBridgeKernel Mapped Header: mapped view smaller than header + ring (%Iu < %Iu)",
             Context->MappedViewSize,
             expectedRegionBytes);
@@ -303,7 +324,7 @@ VerifyAndLogMappedHeader(
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
+            DPFLTR_INFO_LEVEL,
             "AudioBridgeKernel Mapped Header: ring index out of range (WriteIndex=%u ReadIndex=%u RingBufferSize=%u)",
             header->WriteOffset,
             header->ReadOffset,
@@ -315,7 +336,7 @@ VerifyAndLogMappedHeader(
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
-            DPFLTR_TRACE_LEVEL,
+            DPFLTR_INFO_LEVEL,
             "AudioBridgeKernel Mapped Header verification failed, NTSTATUS = 0x%08X",
             verifyStatus);
         return verifyStatus;
@@ -723,29 +744,6 @@ AudioBridgeKernel::Connect(
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
-        "AudioBridge connected");
-
-    DbgPrintEx(
-        DPFLTR_DEFAULT_ID,
-        DPFLTR_TRACE_LEVEL,
-        "SampleRate=%u",
-        pendingContext.Header != NULL ? pendingContext.Header->SampleRate : 0u);
-
-    DbgPrintEx(
-        DPFLTR_DEFAULT_ID,
-        DPFLTR_TRACE_LEVEL,
-        "Channels=%u",
-        pendingContext.Header != NULL ? pendingContext.Header->Channels : 0u);
-
-    DbgPrintEx(
-        DPFLTR_DEFAULT_ID,
-        DPFLTR_TRACE_LEVEL,
-        "BitsPerSample=%u",
-        pendingContext.Header != NULL ? pendingContext.Header->BitsPerSample : 0u);
-
-    DbgPrintEx(
-        DPFLTR_DEFAULT_ID,
-        DPFLTR_TRACE_LEVEL,
         "AudioBridgeKernel::Connect returning STATUS_SUCCESS");
 
     return STATUS_SUCCESS;
@@ -868,9 +866,6 @@ AudioBridgeKernel::ReadPcm(
     _Out_writes_bytes_(BytesRequested) PVOID Buffer,
     _In_                               ULONG BytesRequested)
 {
-    // Rate-limit DbgPrintEx: first call, then every 100th call.
-    static const ULONG64 kReadPcmLogInterval = 100;
-
     if (!m_Initialized || Buffer == NULL || BytesRequested == 0)
     {
         if (Buffer != NULL && BytesRequested > 0)
@@ -880,6 +875,10 @@ AudioBridgeKernel::ReadPcm(
 
         return m_Initialized ? STATUS_SUCCESS : STATUS_UNSUCCESSFUL;
     }
+
+    // Always clear the DMA destination first so underruns / early exits never
+    // return stale WaveRT buffer contents.
+    RtlZeroMemory(Buffer, BytesRequested);
 
     m_ReadPcmCallCount++;
 
@@ -898,21 +897,23 @@ AudioBridgeKernel::ReadPcm(
         const ULONG64 underrunCount = m_ReadPcmUnderrunCount;
 
         KeReleaseSpinLock(&m_ContextLock, oldIrql);
-        RtlZeroMemory(Buffer, BytesRequested);
 
-        if (callCount == 1 || (callCount % kReadPcmLogInterval) == 0)
+#if AUDIO_BRIDGE_KERNEL_DEBUG
+        if (callCount == 1 || (callCount % 100) == 0)
         {
             DbgPrintEx(
                 DPFLTR_DEFAULT_ID,
                 DPFLTR_TRACE_LEVEL,
                 "AudioBridgeKernel::ReadPcm() NOT CONNECTED "
-                "callCount=%I64u bytesRequested=%lu bytesRead=0 "
-                "availableBytes=0 ReadOffset=(n/a) underruns=%I64u "
-                "(ring not drained — producer will overflow)\n",
+                "callCount=%I64u bytesRequested=%lu underruns=%I64u\n",
                 callCount,
                 BytesRequested,
                 underrunCount);
         }
+#else
+        UNREFERENCED_PARAMETER(callCount);
+        UNREFERENCED_PARAMETER(underrunCount);
+#endif
 
         return STATUS_SUCCESS;
     }
@@ -924,25 +925,7 @@ AudioBridgeKernel::ReadPcm(
     if (bufSize == 0)
     {
         m_ReadPcmUnderrunCount++;
-        const ULONG64 callCount     = m_ReadPcmCallCount;
-        const ULONG64 underrunCount = m_ReadPcmUnderrunCount;
-
         KeReleaseSpinLock(&m_ContextLock, oldIrql);
-        RtlZeroMemory(Buffer, BytesRequested);
-
-        if (callCount == 1 || (callCount % kReadPcmLogInterval) == 0)
-        {
-            DbgPrintEx(
-                DPFLTR_DEFAULT_ID,
-                DPFLTR_TRACE_LEVEL,
-                "AudioBridgeKernel::ReadPcm() BufferSize=0 "
-                "callCount=%I64u bytesRequested=%lu bytesRead=0 "
-                "availableBytes=0 ReadOffset=0 underruns=%I64u\n",
-                callCount,
-                BytesRequested,
-                underrunCount);
-        }
-
         return STATUS_SUCCESS;
     }
 
@@ -990,15 +973,25 @@ AudioBridgeKernel::ReadPcm(
 
     KeReleaseSpinLock(&m_ContextLock, oldIrql);
 
-    if (bytesToCopy < BytesRequested)
+    // Remainder already zeroed before the copy.
+
+    if (underrun &&
+        (underrunCount == 1 || (underrunCount % 500) == 0))
     {
-        RtlZeroMemory(
-            reinterpret_cast<PUCHAR>(Buffer) + bytesToCopy,
-            BytesRequested - bytesToCopy);
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_INFO_LEVEL,
+            "AudioBridgeKernel::ReadPcm() UNDERRUN "
+            "bytesRequested=%lu bytesRead=%lu availableBytes=%u "
+            "underruns=%I64u\n",
+            BytesRequested,
+            bytesToCopy,
+            availableBytes,
+            underrunCount);
     }
 
-    if (callCount == 1 || (callCount % kReadPcmLogInterval) == 0 ||
-        (underrun && (underrunCount == 1 || (underrunCount % kReadPcmLogInterval) == 0)))
+#if AUDIO_BRIDGE_KERNEL_DEBUG
+    if (callCount == 1 || (callCount % 100) == 0)
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
@@ -1017,6 +1010,29 @@ AudioBridgeKernel::ReadPcm(
             underrunCount,
             bytesReadTotal);
     }
+#else
+    UNREFERENCED_PARAMETER(callCount);
+    UNREFERENCED_PARAMETER(bytesReadTotal);
+    UNREFERENCED_PARAMETER(readOffsetAfter);
+#endif
+
+#if AUDIO_BRIDGE_PCM_VERIFY
+    if (bytesToCopy >= (16 * sizeof(INT16)) &&
+        (callCount % AUDIO_BRIDGE_PCM_VERIFY_INTERVAL) == 0)
+    {
+        const INT16* samples = reinterpret_cast<const INT16*>(Buffer);
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_INFO_LEVEL,
+            "PCM_VERIFY AudioBridgeKernel::ReadPcm packet=%I64u "
+            "samples=[%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d]\n",
+            callCount,
+            (int)samples[0],  (int)samples[1],  (int)samples[2],  (int)samples[3],
+            (int)samples[4],  (int)samples[5],  (int)samples[6],  (int)samples[7],
+            (int)samples[8],  (int)samples[9],  (int)samples[10], (int)samples[11],
+            (int)samples[12], (int)samples[13], (int)samples[14], (int)samples[15]);
+    }
+#endif
 
     return STATUS_SUCCESS;
 }
