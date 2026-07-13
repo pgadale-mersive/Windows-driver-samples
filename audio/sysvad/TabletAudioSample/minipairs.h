@@ -119,7 +119,7 @@ static struct
         {
             STATIC_AUDIO_SIGNALPROCESSINGMODE_COMMUNICATIONS,   // constraint for communications processing mode
             0,                                                  // NA samples per processing frame
-            20 * HNSTIME_PER_MILLISECOND,                       // 200000 hns (20ms) per processing frame
+            10 * HNSTIME_PER_MILLISECOND,                       // 100000 hns (10ms) — typical VoIP / Teams period
         },
     },
 };

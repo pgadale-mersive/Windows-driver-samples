@@ -20,14 +20,17 @@ Abstract:
 //
 // Mic array range.
 //
-#define MICARRAY_RAW_CHANNELS                   2       // Channels for raw mode
-#define MICARRAY_PROCESSED_CHANNELS             1       // Channels for default mode
-#define MICARRAY_DEVICE_MAX_CHANNELS            2       // Max channels overall
-#define MICARRAY_16_BITS_PER_SAMPLE_PCM         16      // 16 Bits Per Sample
-#define MICARRAY_32_BITS_PER_SAMPLE_PCM         32      // 32 Bits Per Sample
-#define MICARRAY_RAW_SAMPLE_RATE                48000   // Raw sample rate
-#define MICARRAY_PROCESSED_MIN_SAMPLE_RATE      8000    // Min Sample Rate
-#define MICARRAY_PROCESSED_MAX_SAMPLE_RATE      48000   // Max Sample Rate
+// AudioBridge supplies a fixed 48 kHz mono Int16 ring. Every processing mode
+// (including RAW — which Teams prefers) must open that same WaveRT format so
+// ReadPcm bytes match the DMA layout. The OS may still SRC client-side rates.
+//
+#define MICARRAY_RAW_CHANNELS                   1
+#define MICARRAY_PROCESSED_CHANNELS             1
+#define MICARRAY_DEVICE_MAX_CHANNELS            1
+#define MICARRAY_16_BITS_PER_SAMPLE_PCM         16
+#define MICARRAY_RAW_SAMPLE_RATE                48000
+#define MICARRAY_PROCESSED_MIN_SAMPLE_RATE      48000
+#define MICARRAY_PROCESSED_MAX_SAMPLE_RATE      48000
 
 //
 // Max # of pin instances.
@@ -38,8 +41,8 @@ Abstract:
 static 
 KSDATAFORMAT_WAVEFORMATEXTENSIBLE MicArrayPinSupportedDeviceFormats[] =
 {
-    // 0 - Note the ENDPOINT_MINIPAIR structures for the mic arrays use this first element as the proposed DEFAULT format
-    // 48 KHz 16-bit mono
+    // 0 - DEFAULT / SPEECH / COMMUNICATIONS / RAW proposed format
+    // 48 KHz 16-bit mono — must match AUDIO_SHARED_* in AudioBridgeShared.h
     {
         {
             sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
@@ -65,222 +68,6 @@ KSDATAFORMAT_WAVEFORMATEXTENSIBLE MicArrayPinSupportedDeviceFormats[] =
             STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
         }
     },
-    // 1
-    // 8 KHz 16-bit mono
-    {
-        {
-            sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        {
-            {
-                WAVE_FORMAT_EXTENSIBLE,
-                1,
-                8000,
-                16000,
-                2,
-                16,
-                sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)
-            },
-            16,
-            KSAUDIO_SPEAKER_MONO,
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
-        }
-    },
-    // 2
-    // 11.025 KHz 16-bit mono
-    {
-        {
-            sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        {
-            {
-                WAVE_FORMAT_EXTENSIBLE,
-                1,
-                11025,
-                22050,
-                2,
-                16,
-                sizeof(WAVEFORMATEXTENSIBLE)-sizeof(WAVEFORMATEX)
-            },
-            16,
-            KSAUDIO_SPEAKER_MONO,
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
-        }
-    },
-    // 3 - Note the ENDPOINT_MINIPAIR structures for the mic arrays use this element as the proposed SPEECH format
-    // 16 KHz 16-bit mono
-    {
-        {
-            sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        {
-            {
-                WAVE_FORMAT_EXTENSIBLE,
-                1,      // One channel
-                16000,  // 16KHz
-                32000,  // average bytes per second
-                2,      // 2 bytes per frame
-                16,     // 16 bits per sample container
-                sizeof(WAVEFORMATEXTENSIBLE)-sizeof(WAVEFORMATEX)
-            },
-            16,         // valid bits per sample
-            KSAUDIO_SPEAKER_MONO,
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
-        }
-    },
-    // 4
-    // 22.05 KHz 16-bit mono
-    {
-        {
-            sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        {
-            {
-                WAVE_FORMAT_EXTENSIBLE,
-                1,
-                22050,
-                44100,
-                2,
-                16,
-                sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)
-            },
-            16,
-            KSAUDIO_SPEAKER_MONO,
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
-        }
-    },
-    // 5 - Note the ENDPOINT_MINIPAIR structures for the mic arrays use this element as the proposed COMMUNICATIONS format
-    // 24 KHz 16-bit mono
-    {
-        {
-            sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        {
-            {
-                WAVE_FORMAT_EXTENSIBLE,
-                1,
-                24000,
-                48000,
-                2,
-                16,
-                sizeof(WAVEFORMATEXTENSIBLE)-sizeof(WAVEFORMATEX)
-            },
-            16,
-            KSAUDIO_SPEAKER_MONO,
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
-        }
-    },
-    // 6
-    // 32 KHz 16-bit mono
-    {
-        {
-            sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        {
-            {
-                WAVE_FORMAT_EXTENSIBLE,
-                1,
-                32000,
-                64000,
-                2,
-                16,
-                sizeof(WAVEFORMATEXTENSIBLE)-sizeof(WAVEFORMATEX)
-            },
-            16,
-            KSAUDIO_SPEAKER_MONO,
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
-        }
-    },
-    // 7
-    // 44.1 KHz 16-bit mono
-    {
-        {
-            sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        {
-            {
-                WAVE_FORMAT_EXTENSIBLE,
-                1,
-                44100,
-                88200,
-                2,
-                16,
-                sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)
-            },
-            16,
-            KSAUDIO_SPEAKER_MONO,
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
-        }
-    },
-    // 8 - Note the ENDPOINT_MINIPAIR structures for the mic arrays use this last element as the proposed RAW format
-    // 48 KHz 32-bit 2 channels
-    {
-        {
-            sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE),
-            0,
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        {
-            {
-                WAVE_FORMAT_EXTENSIBLE,
-                2,
-                48000,
-                384000,
-                8,
-                32,
-                sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)
-            },
-            32,
-            0,                                      // No channel configuration for unprocessed mic array
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM)
-        }
-    },
 };
 
 //
@@ -291,7 +78,7 @@ MODE_AND_DEFAULT_FORMAT MicArrayPinSupportedDeviceModes[] =
 {
     {
         STATIC_AUDIO_SIGNALPROCESSINGMODE_RAW,
-        &MicArrayPinSupportedDeviceFormats[SIZEOF_ARRAY(MicArrayPinSupportedDeviceFormats)-1].DataFormat
+        &MicArrayPinSupportedDeviceFormats[0].DataFormat
     },
     {
         STATIC_AUDIO_SIGNALPROCESSINGMODE_DEFAULT,
@@ -299,11 +86,11 @@ MODE_AND_DEFAULT_FORMAT MicArrayPinSupportedDeviceModes[] =
     },
     {
         STATIC_AUDIO_SIGNALPROCESSINGMODE_SPEECH,
-        &MicArrayPinSupportedDeviceFormats[3].DataFormat
+        &MicArrayPinSupportedDeviceFormats[0].DataFormat
     },
     {
         STATIC_AUDIO_SIGNALPROCESSINGMODE_COMMUNICATIONS,
-        &MicArrayPinSupportedDeviceFormats[5].DataFormat
+        &MicArrayPinSupportedDeviceFormats[0].DataFormat
     }
 };
 
@@ -384,33 +171,10 @@ PIN_DEVICE_FORMATS_AND_MODES MicArrayPinDeviceFormatsAndModes[] =
 //
 // See CMiniportWaveRT::DataRangeIntersection.
 //
-// Both mono and two-channel formats are supported for the mic arrays. The
-// design of this sample driver's data range intersection handler requires a
-// separate data for each supported channel count.
+// Single host format for all modes (including RAW): 48 kHz mono 16-bit PCM.
 //
 static
-KSDATARANGE_AUDIO MicArrayPinDataRangesRawStream[] =
-{
-    {
-        {
-            sizeof(KSDATARANGE_AUDIO),
-            KSDATARANGE_ATTRIBUTES,         // An attributes list follows this data range
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        MICARRAY_RAW_CHANNELS,           
-        MICARRAY_32_BITS_PER_SAMPLE_PCM,    
-        MICARRAY_32_BITS_PER_SAMPLE_PCM,    
-        MICARRAY_RAW_SAMPLE_RATE,            
-        MICARRAY_RAW_SAMPLE_RATE             
-    },
-};
-
-static
-KSDATARANGE_AUDIO MicArrayPinDataRangesProcessedStream[] =
+KSDATARANGE_AUDIO MicArrayPinDataRangesHostStream[] =
 {
     {
         {
@@ -426,146 +190,16 @@ KSDATARANGE_AUDIO MicArrayPinDataRangesProcessedStream[] =
         MICARRAY_16_BITS_PER_SAMPLE_PCM,
         MICARRAY_16_BITS_PER_SAMPLE_PCM,
         MICARRAY_PROCESSED_MIN_SAMPLE_RATE,
-        MICARRAY_PROCESSED_MIN_SAMPLE_RATE
-    },
-    {
-        {
-            sizeof(KSDATARANGE_AUDIO),
-            KSDATARANGE_ATTRIBUTES,         // An attributes list follows this data range
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        MICARRAY_PROCESSED_CHANNELS,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        11025,
-        11025
-    },
-    {
-        {
-            sizeof(KSDATARANGE_AUDIO),
-            KSDATARANGE_ATTRIBUTES,         // An attributes list follows this data range
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        MICARRAY_PROCESSED_CHANNELS,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        16000,
-        16000
-    },
-    {
-        {
-            sizeof(KSDATARANGE_AUDIO),
-            KSDATARANGE_ATTRIBUTES,         // An attributes list follows this data range
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        MICARRAY_PROCESSED_CHANNELS,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        22050,
-        22050
-    },
-    {
-        {
-            sizeof(KSDATARANGE_AUDIO),
-            KSDATARANGE_ATTRIBUTES,         // An attributes list follows this data range
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        MICARRAY_PROCESSED_CHANNELS,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        24000,
-        24000
-    },
-    {
-        {
-            sizeof(KSDATARANGE_AUDIO),
-            KSDATARANGE_ATTRIBUTES,         // An attributes list follows this data range
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        MICARRAY_PROCESSED_CHANNELS,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        32000,
-        32000
-    },
-    {
-        {
-            sizeof(KSDATARANGE_AUDIO),
-            KSDATARANGE_ATTRIBUTES,         // An attributes list follows this data range
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        MICARRAY_PROCESSED_CHANNELS,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        44100,
-        44100
-    },
-    {
-        {
-            sizeof(KSDATARANGE_AUDIO),
-            KSDATARANGE_ATTRIBUTES,         // An attributes list follows this data range
-            0,
-            0,
-            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
-            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_PCM),
-            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)
-        },
-        MICARRAY_PROCESSED_CHANNELS,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        MICARRAY_16_BITS_PER_SAMPLE_PCM,
-        MICARRAY_PROCESSED_MAX_SAMPLE_RATE,
         MICARRAY_PROCESSED_MAX_SAMPLE_RATE
     },
 };
 
-// if MicArrayPinDataRangesProcessedStream is changed, we MUST update MicArrayPinDataRangePointersStream too!
-C_ASSERT(SIZEOF_ARRAY(MicArrayPinDataRangesProcessedStream) == 8);
+C_ASSERT(SIZEOF_ARRAY(MicArrayPinDataRangesHostStream) == 1);
 
 static
 PKSDATARANGE MicArrayPinDataRangePointersStream[] =
 {
-    // All supported device formats should be listed in the DataRange.
-    PKSDATARANGE(&MicArrayPinDataRangesProcessedStream[0]),
-    PKSDATARANGE(&PinDataRangeAttributeList),
-    PKSDATARANGE(&MicArrayPinDataRangesProcessedStream[1]),
-    PKSDATARANGE(&PinDataRangeAttributeList),
-    PKSDATARANGE(&MicArrayPinDataRangesProcessedStream[2]),
-    PKSDATARANGE(&PinDataRangeAttributeList),
-    PKSDATARANGE(&MicArrayPinDataRangesProcessedStream[3]),
-    PKSDATARANGE(&PinDataRangeAttributeList),
-    PKSDATARANGE(&MicArrayPinDataRangesProcessedStream[4]),
-    PKSDATARANGE(&PinDataRangeAttributeList),
-    PKSDATARANGE(&MicArrayPinDataRangesProcessedStream[5]),
-    PKSDATARANGE(&PinDataRangeAttributeList),
-    PKSDATARANGE(&MicArrayPinDataRangesProcessedStream[6]),
-    PKSDATARANGE(&PinDataRangeAttributeList),
-    PKSDATARANGE(&MicArrayPinDataRangesProcessedStream[7]),
-    PKSDATARANGE(&PinDataRangeAttributeList),
-    PKSDATARANGE(&MicArrayPinDataRangesRawStream[0]),
+    PKSDATARANGE(&MicArrayPinDataRangesHostStream[0]),
     PKSDATARANGE(&PinDataRangeAttributeList),
 };
 

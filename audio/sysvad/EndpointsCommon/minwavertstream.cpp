@@ -416,6 +416,47 @@ Return Value:
             return ntStatus;
         }
         m_AudioBridge.Initialize(m_pWfExt);
+
+        // One-time capture-session diagnostics (Teams vs Sound Recorder).
+        {
+            const char* modeName = "UNKNOWN";
+            if (IsEqualGUIDAligned(SignalProcessingMode, AUDIO_SIGNALPROCESSINGMODE_DEFAULT))
+            {
+                modeName = "DEFAULT";
+            }
+            else if (IsEqualGUIDAligned(SignalProcessingMode, AUDIO_SIGNALPROCESSINGMODE_RAW))
+            {
+                modeName = "RAW";
+            }
+            else if (IsEqualGUIDAligned(SignalProcessingMode, AUDIO_SIGNALPROCESSINGMODE_SPEECH))
+            {
+                modeName = "SPEECH";
+            }
+            else if (IsEqualGUIDAligned(SignalProcessingMode, AUDIO_SIGNALPROCESSINGMODE_COMMUNICATIONS))
+            {
+                modeName = "COMMUNICATIONS";
+            }
+
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_INFO_LEVEL,
+                "AudioBridge: client opened capture stream\n"
+                "  mode=%s pin=%lu\n"
+                "  SampleRate=%u Channels=%u BitsPerSample=%u\n"
+                "  BlockAlign=%u AvgBytesPerSec=%u\n"
+                "  bridgeMatch=%s (expect 48000/1/16)\n",
+                modeName,
+                m_ulPin,
+                m_pWfExt->Format.nSamplesPerSec,
+                m_pWfExt->Format.nChannels,
+                m_pWfExt->Format.wBitsPerSample,
+                m_pWfExt->Format.nBlockAlign,
+                m_pWfExt->Format.nAvgBytesPerSec,
+                (m_pWfExt->Format.nSamplesPerSec == AUDIO_SHARED_SAMPLE_RATE &&
+                 m_pWfExt->Format.nChannels == AUDIO_SHARED_CHANNELS &&
+                 m_pWfExt->Format.wBitsPerSample == AUDIO_SHARED_BITS_PER_SAMPLE)
+                    ? "YES" : "NO");
+        }
     }
     else if (!g_DoNotCreateDataFiles)
     {
@@ -624,6 +665,27 @@ NTSTATUS CMiniportWaveRTStream::AllocateBufferWithNotification
     *ActualSize_ = RequestedSize_;
     *OffsetFromFirstPage_ = 0;
     *CacheType_ = MmCached;
+
+    if (m_bCapture)
+    {
+        const ULONG packetBytes =
+            (NotificationCount_ > 0) ? (RequestedSize_ / NotificationCount_) : 0;
+
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_INFO_LEVEL,
+            "AudioBridge: capture DMA allocated\n"
+            "  RequestedSize=%lu NotificationCount=%lu\n"
+            "  BufferDurationMs=%lu NotificationIntervalMs=%lu\n"
+            "  PacketBytes=%lu (~%lu ms at AvgBytesPerSec=%lu)\n",
+            RequestedSize_,
+            NotificationCount_,
+            ulBufferDurationMs,
+            m_ulNotificationIntervalMs,
+            packetBytes,
+            (m_ulDmaMovementRate > 0) ? ((packetBytes * 1000) / m_ulDmaMovementRate) : 0,
+            m_ulDmaMovementRate);
+    }
 
     return STATUS_SUCCESS;
 }
