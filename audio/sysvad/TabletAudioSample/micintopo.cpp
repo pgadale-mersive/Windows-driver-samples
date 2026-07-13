@@ -49,7 +49,7 @@ Return Value:
 
     ASSERT(PropertyRequest);
 
-    DPF_ENTER(("[PropertyHandler_MicInJackDescription]"));
+  //  DPF_ENTER(("[PropertyHandler_MicInJackDescription]"));
 
     NTSTATUS                ntStatus = STATUS_INVALID_DEVICE_REQUEST;
     ULONG                   nPinId = (ULONG)-1;
@@ -133,7 +133,7 @@ Return Value:
 
     ASSERT(PropertyRequest);
 
-    DPF_ENTER(("[PropertyHandler_MicInJackDescription2]"));
+  //  DPF_ENTER(("[PropertyHandler_MicInJackDescription2]"));
 
     NTSTATUS                ntStatus = STATUS_INVALID_DEVICE_REQUEST;
     ULONG                   nPinId = (ULONG)-1;
@@ -242,7 +242,7 @@ Return Value:
 
     ASSERT(PropertyRequest);
 
-    DPF_ENTER(("[PropertyHandler_MicInTopoFilter]"));
+  //  DPF_ENTER(("[PropertyHandler_MicInTopoFilter]"));
 
     // PropertryRequest structure is filled by portcls. 
     // MajorTarget is a pointer to miniport object for miniports.

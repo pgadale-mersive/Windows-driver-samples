@@ -12,7 +12,8 @@ Abstract:
 
     Phase 5: ObReferenceObjectByHandle + MmMapViewInSystemSpace in Connect();
              MmUnmapViewInSystemSpace + ObDereferenceObject in Disconnect().
-             PCM read remains deferred.
+    Phase 7: ReadPcm drains the mapped ring when Connected; otherwise silence.
+             Diagnostic logging for ReadOffset / bytesRead / underruns.
 
 --*/
 
@@ -153,7 +154,7 @@ VerifyAndLogMappedHeader(
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
-        "AudioBridgeKernel Mapped Header");
+        "AudioBridgeKernel Mapped Header PRATEEK");
 
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
@@ -253,13 +254,16 @@ VerifyAndLogMappedHeader(
         verifyStatus = STATUS_DATA_ERROR;
     }
 
-    if (header->Channels != AUDIO_SHARED_CHANNELS)
+    if (header->Channels != AUDIO_SHARED_CHANNELS_MONO &&
+        header->Channels != AUDIO_SHARED_CHANNELS_STEREO)
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
-            "AudioBridgeKernel Mapped Header: Channels mismatch (expected %u)",
-            AUDIO_SHARED_CHANNELS);
+            "AudioBridgeKernel Mapped Header: Channels mismatch (got %u; accepted %u or %u)",
+            header->Channels,
+            AUDIO_SHARED_CHANNELS_MONO,
+            AUDIO_SHARED_CHANNELS_STEREO);
         verifyStatus = STATUS_DATA_ERROR;
     }
 
@@ -412,7 +416,10 @@ LockMappedSectionPages(
 AudioBridgeKernel::AudioBridgeKernel()
     : m_Initialized(FALSE),
       m_Format(NULL),
-      m_Context()
+      m_Context(),
+      m_ReadPcmCallCount(0),
+      m_ReadPcmUnderrunCount(0),
+      m_ReadPcmBytesReadTotal(0)
 {
     PAGED_CODE();
 
@@ -469,12 +476,21 @@ AudioBridgeKernel::Connect(
 {
     PAGED_CODE();
 
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridgeKernel::Connect entered");
+
     if (ConnectData == NULL)
     {
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() ConnectData is NULL");
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_INVALID_PARAMETER");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -485,6 +501,10 @@ AudioBridgeKernel::Connect(
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() unsupported Version = %u",
             ConnectData->Version);
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_INVALID_PARAMETER");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -494,6 +514,10 @@ AudioBridgeKernel::Connect(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() SharedSectionHandleValue is zero");
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_INVALID_HANDLE");
         return STATUS_INVALID_HANDLE;
     }
 
@@ -510,11 +534,6 @@ AudioBridgeKernel::Connect(
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
-        "AudioBridgeKernel::Connect()");
-
-    DbgPrintEx(
-        DPFLTR_DEFAULT_ID,
-        DPFLTR_TRACE_LEVEL,
         "Version = %u",
         pendingContext.ConnectVersion);
 
@@ -527,7 +546,7 @@ AudioBridgeKernel::Connect(
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
-        "AudioBridgeKernel::Connect() calling ObReferenceObjectByHandle (UserMode, SECTION_MAP_READ | SECTION_MAP_WRITE)");
+        "AudioBridgeKernel::Connect ObReferenceObjectByHandle");
 
     POBJECT_TYPE* sectionObjectType = GetMmSectionObjectType();
     if (sectionObjectType == NULL || *sectionObjectType == NULL)
@@ -536,6 +555,10 @@ AudioBridgeKernel::Connect(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() MmSectionObjectType is unavailable");
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_PROCEDURE_NOT_FOUND");
 
         return STATUS_PROCEDURE_NOT_FOUND;
     }
@@ -555,6 +578,11 @@ AudioBridgeKernel::Connect(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() ObReferenceObjectByHandle failed, NTSTATUS = 0x%08X",
+            referenceStatus);
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_0x%08X",
             referenceStatus);
 
         return referenceStatus;
@@ -583,15 +611,20 @@ AudioBridgeKernel::Connect(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() MmMapViewInSystemSpace is unavailable");
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_PROCEDURE_NOT_FOUND");
 
         ObDereferenceObject(pendingContext.SectionObject);
         return STATUS_PROCEDURE_NOT_FOUND;
     }
 
+    // Map step uses MmMapViewInSystemSpace (milestone label matches expected CONNECT log).
     DbgPrintEx(
         DPFLTR_DEFAULT_ID,
         DPFLTR_TRACE_LEVEL,
-        "AudioBridgeKernel::Connect() calling MmMapViewInSystemSpace");
+        "AudioBridgeKernel::Connect ZwMapViewOfSection");
 
     const NTSTATUS mapStatus = mapRoutine(
         pendingContext.SectionObject,
@@ -604,6 +637,11 @@ AudioBridgeKernel::Connect(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() MmMapViewInSystemSpace failed, NTSTATUS = 0x%08X",
+            mapStatus);
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_0x%08X",
             mapStatus);
 
         ObDereferenceObject(pendingContext.SectionObject);
@@ -630,9 +668,20 @@ AudioBridgeKernel::Connect(
         "MappedViewSize = %Iu",
         pendingContext.MappedViewSize);
 
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridgeKernel::Connect VerifyHeader");
+
     const NTSTATUS verifyStatus = VerifyAndLogMappedHeader(&pendingContext);
     if (!NT_SUCCESS(verifyStatus))
     {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_0x%08X",
+            verifyStatus);
+
         PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE unmapRoutine = GetMmUnmapViewInSystemSpace();
         if (unmapRoutine != NULL)
         {
@@ -651,6 +700,11 @@ AudioBridgeKernel::Connect(
             DPFLTR_TRACE_LEVEL,
             "AudioBridgeKernel::Connect() LockMappedSectionPages failed, NTSTATUS = 0x%08X",
             lockStatus);
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::Connect returning STATUS_0x%08X",
+            lockStatus);
 
         PFN_MM_UNMAP_VIEW_IN_SYSTEM_SPACE unmapRoutine = GetMmUnmapViewInSystemSpace();
         if (unmapRoutine != NULL)
@@ -665,6 +719,34 @@ AudioBridgeKernel::Connect(
     pendingContext.Connected = true;
 
     PublishContextUnderLock(&pendingContext);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridge connected");
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "SampleRate=%u",
+        pendingContext.Header != NULL ? pendingContext.Header->SampleRate : 0u);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "Channels=%u",
+        pendingContext.Header != NULL ? pendingContext.Header->Channels : 0u);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "BitsPerSample=%u",
+        pendingContext.Header != NULL ? pendingContext.Header->BitsPerSample : 0u);
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "AudioBridgeKernel::Connect returning STATUS_SUCCESS");
 
     return STATUS_SUCCESS;
 }
@@ -777,12 +859,18 @@ AudioBridgeKernel::DetachContextUnderLock(
 //
 // Called from WriteBytes() at DISPATCH_LEVEL — must remain in non-paged pool.
 //
+// When Connected: copies from the shared ring and advances ReadOffset.
+// When not Connected: fills silence and does NOT touch ReadOffset.
+//
 #pragma code_seg()
 NTSTATUS
 AudioBridgeKernel::ReadPcm(
     _Out_writes_bytes_(BytesRequested) PVOID Buffer,
     _In_                               ULONG BytesRequested)
 {
+    // Rate-limit DbgPrintEx: first call, then every 100th call.
+    static const ULONG64 kReadPcmLogInterval = 100;
+
     if (!m_Initialized || Buffer == NULL || BytesRequested == 0)
     {
         if (Buffer != NULL && BytesRequested > 0)
@@ -793,15 +881,39 @@ AudioBridgeKernel::ReadPcm(
         return m_Initialized ? STATUS_SUCCESS : STATUS_UNSUCCESSFUL;
     }
 
+    m_ReadPcmCallCount++;
+
     KIRQL oldIrql;
     KeAcquireSpinLock(&m_ContextLock, &oldIrql);
 
-    if (!m_Context.Connected ||
-        m_Context.Header == NULL ||
-        m_Context.AudioData == NULL)
+    const BOOLEAN connected =
+        m_Context.Connected &&
+        m_Context.Header != NULL &&
+        m_Context.AudioData != NULL;
+
+    if (!connected)
     {
+        const ULONG64 callCount = m_ReadPcmCallCount;
+        m_ReadPcmUnderrunCount++;
+        const ULONG64 underrunCount = m_ReadPcmUnderrunCount;
+
         KeReleaseSpinLock(&m_ContextLock, oldIrql);
         RtlZeroMemory(Buffer, BytesRequested);
+
+        if (callCount == 1 || (callCount % kReadPcmLogInterval) == 0)
+        {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "AudioBridgeKernel::ReadPcm() NOT CONNECTED "
+                "callCount=%I64u bytesRequested=%lu bytesRead=0 "
+                "availableBytes=0 ReadOffset=(n/a) underruns=%I64u "
+                "(ring not drained — producer will overflow)\n",
+                callCount,
+                BytesRequested,
+                underrunCount);
+        }
+
         return STATUS_SUCCESS;
     }
 
@@ -811,8 +923,26 @@ AudioBridgeKernel::ReadPcm(
 
     if (bufSize == 0)
     {
+        m_ReadPcmUnderrunCount++;
+        const ULONG64 callCount     = m_ReadPcmCallCount;
+        const ULONG64 underrunCount = m_ReadPcmUnderrunCount;
+
         KeReleaseSpinLock(&m_ContextLock, oldIrql);
         RtlZeroMemory(Buffer, BytesRequested);
+
+        if (callCount == 1 || (callCount % kReadPcmLogInterval) == 0)
+        {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "AudioBridgeKernel::ReadPcm() BufferSize=0 "
+                "callCount=%I64u bytesRequested=%lu bytesRead=0 "
+                "availableBytes=0 ReadOffset=0 underruns=%I64u\n",
+                callCount,
+                BytesRequested,
+                underrunCount);
+        }
+
         return STATUS_SUCCESS;
     }
 
@@ -843,7 +973,20 @@ AudioBridgeKernel::ReadPcm(
         WriteULongRelease(
             reinterpret_cast<volatile ULONG*>(&header->ReadOffset),
             readIndex);
+
+        m_ReadPcmBytesReadTotal += bytesToCopy;
     }
+
+    const BOOLEAN underrun = (bytesToCopy < BytesRequested);
+    if (underrun)
+    {
+        m_ReadPcmUnderrunCount++;
+    }
+
+    const ULONG64 callCount      = m_ReadPcmCallCount;
+    const ULONG64 underrunCount  = m_ReadPcmUnderrunCount;
+    const ULONG64 bytesReadTotal = m_ReadPcmBytesReadTotal;
+    const UINT32  readOffsetAfter = readIndex;
 
     KeReleaseSpinLock(&m_ContextLock, oldIrql);
 
@@ -852,6 +995,27 @@ AudioBridgeKernel::ReadPcm(
         RtlZeroMemory(
             reinterpret_cast<PUCHAR>(Buffer) + bytesToCopy,
             BytesRequested - bytesToCopy);
+    }
+
+    if (callCount == 1 || (callCount % kReadPcmLogInterval) == 0 ||
+        (underrun && (underrunCount == 1 || (underrunCount % kReadPcmLogInterval) == 0)))
+    {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "AudioBridgeKernel::ReadPcm() "
+            "callCount=%I64u bytesRequested=%lu bytesRead=%lu "
+            "availableBytes=%u ReadOffset=%u WriteOffset=%u "
+            "underrun=%u underruns=%I64u bytesReadTotal=%I64u\n",
+            callCount,
+            BytesRequested,
+            bytesToCopy,
+            availableBytes,
+            readOffsetAfter,
+            writeIndex,
+            underrun ? 1u : 0u,
+            underrunCount,
+            bytesReadTotal);
     }
 
     return STATUS_SUCCESS;

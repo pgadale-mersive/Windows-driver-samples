@@ -48,7 +48,6 @@ NTSTATUS CMiniportWaveRTStream::GetLfxState(_Out_ BOOL *_pbEnable)
 {
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::GetLfxState]"));
 
     *_pbEnable = m_bLfxEnabled;
     return STATUS_SUCCESS;
@@ -80,7 +79,6 @@ NTSTATUS CMiniportWaveRTStream::SetLfxState(_In_ BOOL _bEnable)
 {
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::SetGfxState]"));
 
     UNREFERENCED_PARAMETER(_bEnable);
     m_bLfxEnabled = _bEnable;
@@ -113,7 +111,6 @@ NTSTATUS CMiniportWaveRTStream::GetStreamChannelVolume(_In_ UINT32 _uiChannel, _
 {
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::GetStreamChannelVolume]"));
 
     *_pVolume = m_plVolumeLevel[_uiChannel];
 
@@ -149,7 +146,6 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStream::GetStreamChannelMute(_In_ UINT32 
     PAGED_CODE ();
     ASSERT (_pbMute);
 
-    DPF_ENTER(("[CMiniportWaveRTStream::GetStreamChannelMute]"));
     ntStatus = GetChannelMute(_uiChannel, _pbMute);
 
     return ntStatus;
@@ -184,8 +180,6 @@ NTSTATUS CMiniportWaveRTStream::GetStreamAttributeSteppings(_In_  eChannelTarget
     NTSTATUS ntStatus = STATUS_INVALID_DEVICE_REQUEST;
 
     PAGED_CODE ();
-
-    DPF_ENTER(("[CMiniportWaveRTStream::GetDeviceAttributeSteppings]"));
 
     switch (_targetType)
     {
@@ -244,8 +238,6 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStream::SetStreamChannelVolume
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::SetStreamChannelVolume]"));
-
     // Snap the volume level to our range of steppings.
     LONG lVolume = VOLUME_NORMALIZE_IN_RANGE(TargetVolume); 
 
@@ -294,8 +286,6 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRTStream::GetStreamChannelPeakMeter(_In_ UI
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::GetStreamChannelPeakMeter]"));
-
     ntStatus = GetChannelPeakMeter(_uiChannel, _pPeakMeterValue);
 
     return ntStatus;
@@ -330,8 +320,6 @@ NTSTATUS CMiniportWaveRTStream::SetStreamChannelMute(_In_ UINT32 _uiChannel, _In
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::SetStreamChannelMute]"));
-    
     // If Channel is ALL_CHANNELS_ID, then set the mute info on all channels
     if ( ALL_CHANNELS_ID == _uiChannel )
     {
@@ -376,7 +364,7 @@ NTSTATUS CMiniportWaveRTStream::GetStreamPresentationPosition(_Out_ KSAUDIO_PRES
 
     PAGED_CODE ();
     ASSERT(_pPresentationPosition);
-    DPF_ENTER(("[CMiniportWaveRTStream::GetStreamPresentationPosition]"));
+    // DPF_ENTER(("[CMiniportWaveRTStream::GetStreamPresentationPosition]"));
 
     ntStatus = GetPresentationPosition(_pPresentationPosition);
  
@@ -420,7 +408,7 @@ NTSTATUS CMiniportWaveRTStream::SetStreamCurrentWritePosition(_In_ ULONG _ulCurr
     NTSTATUS ntStatus = STATUS_INVALID_DEVICE_REQUEST;
 
     PAGED_CODE ();
-    DPF_ENTER(("[CMiniportWaveRTStream::SetStreamCurrentWritePosition]"));
+    // DPF_ENTER(("[CMiniportWaveRTStream::SetStreamCurrentWritePosition]"));
 
     ntStatus = SetCurrentWritePosition(_ulCurrentWritePosition);
 
@@ -455,7 +443,7 @@ NTSTATUS CMiniportWaveRTStream::GetStreamLinearBufferPosition(_Out_ ULONGLONG *_
 
     PAGED_CODE ();
     ASSERT(_pullLinearBufferPosition);
-    DPF_ENTER(("[CMiniportWaveRTStream::GetStreamLinearBufferPosition]"));
+    // DPF_ENTER(("[CMiniportWaveRTStream::GetStreamLinearBufferPosition]"));
 
     ntStatus = GetPositions(_pullLinearBufferPosition, NULL, NULL);
  
@@ -491,7 +479,7 @@ NTSTATUS CMiniportWaveRTStream::SetStreamLoopbackProtection(_In_ CONSTRICTOR_OPT
     NTSTATUS ntStatus = STATUS_INVALID_DEVICE_REQUEST;
 
     PAGED_CODE ();
-    DPF_ENTER(("[CMiniportWaveRTStream::SetStreamLoopbackProtection]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::SetStreamLoopbackProtection]"));
 
     //
     // Miniport driver mutes/unmutes the loopback here.
@@ -530,7 +518,7 @@ NTSTATUS CMiniportWaveRTStream::GetStreamChannelCount(_In_  eChannelTargetType  
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::GetStreamChannelCount]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetStreamChannelCount]"));
 
     switch (_targetType)
     {
@@ -560,7 +548,7 @@ NTSTATUS CMiniportWaveRTStream::GetVolumeChannelCount(_Out_ UINT32 *_puiChannelC
 {
     PAGED_CODE();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::GetVolumeChannelCount]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetVolumeChannelCount]"));
 
     ASSERT(_puiChannelCount);
     ASSERT(m_pWfExt);
@@ -576,7 +564,7 @@ NTSTATUS CMiniportWaveRTStream::GetVolumeSteppings(_Out_writes_bytes_(_ui32DataS
     PAGED_CODE ();
     UINT32 ulChannelCount = _ui32DataSize / sizeof(KSPROPERTY_STEPPING_LONG);
     ASSERT (_pKsPropStepLong);
-    DPF_ENTER(("[CMiniportWaveRTStream::GetVolumeSteppings]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetVolumeSteppings]"));
 
     if (ulChannelCount != m_pWfExt->Format.nChannels)
     {
@@ -597,7 +585,7 @@ NTSTATUS CMiniportWaveRTStream::GetChannelVolume(_In_  UINT32 _uiChannel, _Out_ 
 {
     PAGED_CODE ();
     ASSERT (_pVolume);
-    DPF_ENTER(("[CMiniportWaveRTStream::GetChannelVolume]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetChannelVolume]"));
 
     *_pVolume = m_plVolumeLevel[_uiChannel];
 
@@ -607,7 +595,7 @@ NTSTATUS CMiniportWaveRTStream::GetChannelVolume(_In_  UINT32 _uiChannel, _Out_ 
 NTSTATUS CMiniportWaveRTStream::SetChannelVolume(_In_  UINT32 _uiChannel, _In_  LONG _Volume)
 {
     PAGED_CODE ();
-    DPF_ENTER(("[CMiniportWaveRTStream::SetChannelVolume]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::SetChannelVolume]"));
 
     m_plVolumeLevel[_uiChannel] = _Volume;
 
@@ -619,7 +607,7 @@ NTSTATUS CMiniportWaveRTStream::GetPeakMeterChannelCount(_Out_ UINT32 *puiChanne
 {
     PAGED_CODE();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::GetPeakMeterChannelCount]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetPeakMeterChannelCount]"));
 
     ASSERT(puiChannelCount);
     ASSERT(m_pWfExt);
@@ -636,7 +624,7 @@ NTSTATUS CMiniportWaveRTStream::GetPeakMeterSteppings(_Out_writes_bytes_(_ui32Da
     UINT32 ulChannelCount = _ui32DataSize / sizeof(KSPROPERTY_STEPPING_LONG);
 
     ASSERT (_pKsPropStepLong);
-    DPF_ENTER(("[CMiniportWaveRTStream::GetPeakMeterSteppings]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetPeakMeterSteppings]"));
 
     if (ulChannelCount != m_pWfExt->Format.nChannels)
     {
@@ -658,7 +646,7 @@ NTSTATUS CMiniportWaveRTStream::GetChannelPeakMeter(_In_  UINT32 _uiChannel, _Ou
     PAGED_CODE ();
     ASSERT (_plPeakMeter);
     UNREFERENCED_PARAMETER(_uiChannel);
-    DPF_ENTER(("[CMiniportWaveRTStream::GetChannelPeakMeter]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetChannelPeakMeter]"));
 
     *_plPeakMeter = PEAKMETER_NORMALIZE_IN_RANGE(PEAKMETER_SIGNED_MAXIMUM / 2);
 
@@ -719,7 +707,7 @@ NTSTATUS CMiniportWaveRTStream::GetChannelMute(_In_  UINT32 _uiChannel, _Out_  B
 NTSTATUS CMiniportWaveRTStream::SetChannelMute(_In_  UINT32 _uiChannel, _In_  BOOL _bMute)
 {
     PAGED_CODE ();
-    DPF_ENTER(("[CMiniportWaveRTStream::SetChannelMute]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::SetChannelMute]"));
 
     m_pbMuted[_uiChannel] = _bMute;
 
@@ -741,7 +729,7 @@ NTSTATUS CMiniportWaveRTStream::GetPresentationPosition(_Out_  KSAUDIO_PRESENTAT
     LARGE_INTEGER timeStamp;
     PADAPTERCOMMON pAdapterComm = m_pMiniport->GetAdapterCommObj();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::GetPresentationPosition]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetPresentationPosition]"));
 
     ULONGLONG ullLinearPosition = {0};
     ULONGLONG ullPresentationPosition = {0};
@@ -772,7 +760,7 @@ NTSTATUS CMiniportWaveRTStream::GetPresentationPosition(_Out_  KSAUDIO_PRESENTAT
 #pragma code_seg()
 NTSTATUS CMiniportWaveRTStream::SetCurrentWritePosition(_In_  ULONG _ulCurrentWritePosition)
 {
-    DPF_ENTER(("[CMiniportWaveRTStream::SetCurrentWritePosition]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::SetCurrentWritePosition]"));
     
     NTSTATUS ntStatus;
 
@@ -804,9 +792,7 @@ Done:
 
 #pragma code_seg()
 NTSTATUS CMiniportWaveRTStream::SetCurrentWritePositionInternal(_In_  ULONG _ulCurrentWritePosition)
-{
-    DPF_ENTER(("[CMiniportWaveRTStream::SetCurrentWritePositionInternal]"));
-    
+{    
     ASSERT(m_bEoSReceived == FALSE);
 
     if (m_bEoSReceived)
@@ -866,7 +852,7 @@ NTSTATUS CMiniportWaveRTStream::GetPositions(
     _Out_opt_  LARGE_INTEGER *  _pliQPCTime
     )
 {
-    DPF_ENTER(("[CMiniportWaveRTStream::GetPositions]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetPositions]"));
 
     NTSTATUS        ntStatus;
     LARGE_INTEGER   ilQPC;
@@ -941,7 +927,7 @@ Remarks
 NTSTATUS CMiniportWaveRTStream::SetLoopbackProtection(_In_ CONSTRICTOR_OPTION protectionOption)
 {
     PAGED_CODE ();
-    DPF_ENTER(("[CMiniportWaveRTStream::SetLoopbackProtection]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::SetLoopbackProtection]"));
 
     //
     // Miniport driver mutes/unmutes the loopback here.
@@ -980,7 +966,7 @@ NTSTATUS CMiniportWaveRTStream::SetLoopbackProtection(_In_ CONSTRICTOR_OPTION pr
 
 NTSTATUS CMiniportWaveRTStream::SetStreamCurrentWritePositionForLastBuffer(_In_ ULONG _ulWritePosition)
 {
-    DPF_ENTER(("[CMiniportWaveRT::SetStreamCurrentWritePositionForLastBuffer]"));
+    //DPF_ENTER(("[CMiniportWaveRT::SetStreamCurrentWritePositionForLastBuffer]"));
     NTSTATUS        ntStatus;
     KIRQL           oldIrql;
 

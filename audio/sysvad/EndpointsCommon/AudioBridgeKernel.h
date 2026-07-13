@@ -15,6 +15,7 @@ Abstract:
     Phase 4: ObReferenceObjectByHandle on the IOCTL-caller's section handle.
     Phase 5: MmMapViewInSystemSpace in Connect(); unmap in Disconnect().
     Phase 6: verify and log mapped shared-memory header in Connect().
+    Phase 7: ReadPcm drains the mapped ring when Connected; otherwise silence.
 
 --*/
 
@@ -136,6 +137,11 @@ private:
     PWAVEFORMATEXTENSIBLE m_Format;
     AudioBridgeContext    m_Context;
     KSPIN_LOCK            m_ContextLock;
+
+    // Diagnostic counters for ReadPcm() — logging only; no behavior change.
+    ULONG64               m_ReadPcmCallCount;
+    ULONG64               m_ReadPcmUnderrunCount;
+    ULONG64               m_ReadPcmBytesReadTotal;
 };
 
 #endif // _SYSVAD_AUDIOBRIDGEKERNEL_H_

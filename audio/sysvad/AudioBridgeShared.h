@@ -42,7 +42,9 @@ typedef struct _AUDIOBRIDGE_CONNECT_DATA
 #define AUDIO_SHARED_MAGIC              0x41425244u // "ABRD"
 #define AUDIO_SHARED_LAYOUT_VERSION     1u
 #define AUDIO_SHARED_SAMPLE_RATE        48000u
-#define AUDIO_SHARED_CHANNELS           2u
+#define AUDIO_SHARED_CHANNELS_MONO      1u
+#define AUDIO_SHARED_CHANNELS_STEREO    2u
+#define AUDIO_SHARED_CHANNELS           AUDIO_SHARED_CHANNELS_STEREO // legacy default; mono+stereo accepted
 #define AUDIO_SHARED_BITS_PER_SAMPLE    16u
 #define AUDIO_SHARED_PCM_BUFFER_BYTES   (1024u * 1024u)
 
@@ -52,7 +54,7 @@ typedef struct _SHARED_AUDIO_HEADER
     UINT32 MagicNumber;
     UINT32 Version;
     UINT32 SampleRate;
-    UINT32 Channels;
+    UINT32 Channels;                   // Accepted: 1 (mono) or 2 (stereo)
     UINT32 BitsPerSample;
     UINT32 BufferSize;                 // PCM ring size in bytes
     UINT32 WriteOffset;                // producer write index into PCM ring

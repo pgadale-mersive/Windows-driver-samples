@@ -114,7 +114,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::GetGfxState(_In_ ULONG _ulNodeId, _Out_
 {
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRT::GetGfxState]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetGfxState]"));
 
     UNREFERENCED_PARAMETER(_ulNodeId);
 
@@ -149,7 +149,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::SetGfxState(_In_ ULONG _ulNodeId, _In_ 
 {
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRT::SetGfxState]"));
+    //DPF_ENTER(("[CMiniportWaveRT::SetGfxState]"));
 
     UNREFERENCED_PARAMETER(_ulNodeId);
     
@@ -192,7 +192,7 @@ NTSTATUS CMiniportWaveRT::GetEngineFormatSize
     PAGED_CODE ();
     NTSTATUS ntStatus = STATUS_SUCCESS;
 
-    DPF_ENTER(("[CMiniportWaveRT::GetEngineFormatSize]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetEngineFormatSize]"));
     ASSERT (_pulFormatSize);
 
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
@@ -250,7 +250,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::GetMixFormat(_In_  ULONG    _ulNodeId, 
 
     ASSERT (_pFormat);
 
-    DPF_ENTER(("[CMiniportWaveRT::GetMixFormat]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetMixFormat]"));
 
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
     IF_TRUE_ACTION_JUMP(_ulBufferSize < sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE), ntStatus = STATUS_BUFFER_TOO_SMALL, Exit);
@@ -345,7 +345,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::SetDeviceFormat(_In_  ULONG _ulNodeId, 
 
     ASSERT (_pFormat);
 
-    DPF_ENTER(("[CMiniportWaveRT::SetDeviceFormat]"));
+    //DPF_ENTER(("[CMiniportWaveRT::SetDeviceFormat]"));
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
     IF_TRUE_ACTION_JUMP(_ulBufferSize < sizeof(KSDATAFORMAT_WAVEFORMATEXTENSIBLE), ntStatus = STATUS_BUFFER_TOO_SMALL, Exit);
 
@@ -387,7 +387,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::GetSupportedDeviceFormats(_In_  ULONG _
 
     ASSERT(_pFormat);
 
-    DPF_ENTER(("[CMiniportWaveRT::GetSupportedDeviceFormats]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetSupportedDeviceFormats]"));
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
 
     cDeviceFormats = GetAudioEngineSupportedDeviceFormats(&pDeviceFormats);
@@ -443,7 +443,7 @@ NTSTATUS CMiniportWaveRT::GetDeviceChannelCount
     PAGED_CODE ();
     ASSERT(_pulChannelCount);
 
-    DPF_ENTER(("[CMiniportWaveRT::GetChannelCount]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetChannelCount]"));
 
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
 
@@ -497,7 +497,7 @@ NTSTATUS CMiniportWaveRT::GetDeviceAttributeSteppings(_In_  ULONG _ulNodeId, _In
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRT::GetDeviceAttributeSteppings]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetDeviceAttributeSteppings]"));
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
 
     switch (_targetType)
@@ -548,7 +548,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::GetDeviceChannelVolume(_In_  ULONG _ulN
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRT::GetDeviceChannelVolume]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetDeviceChannelVolume]"));
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
 
     ntStatus = GetChannelVolume(_uiChannel, _pVolume);
@@ -587,7 +587,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::SetDeviceChannelVolume(_In_  ULONG _ulN
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRT::SetDeviceChannelVolume]"));
+    //DPF_ENTER(("[CMiniportWaveRT::SetDeviceChannelVolume]"));
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
 
     ntStatus = SetChannelVolume(_uiChannel, _Volume);
@@ -625,7 +625,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::GetDeviceChannelPeakMeter(_In_  ULONG _
     NTSTATUS ntStatus = STATUS_INVALID_DEVICE_REQUEST;
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRT::GetDeviceChannelPeakMeter]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetDeviceChannelPeakMeter]"));
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
     ntStatus = GetChannelPeakMeter(_uiChannel, _pPeakMeterValue);
 
@@ -662,7 +662,7 @@ STDMETHODIMP_(NTSTATUS) CMiniportWaveRT::GetDeviceChannelMute(_In_  ULONG _ulNod
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRT::GetEndpointChannelMute]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetEndpointChannelMute]"));
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
 
     ntStatus = GetChannelMute(_uiChannel, _pbMute);
@@ -700,7 +700,7 @@ NTSTATUS CMiniportWaveRT::SetDeviceChannelMute(_In_  ULONG _ulNodeId, _In_ UINT3
 
     PAGED_CODE ();
 
-    DPF_ENTER(("[CMiniportWaveRT::SetEndpointChannelMute]"));
+    //DPF_ENTER(("[CMiniportWaveRT::SetEndpointChannelMute]"));
     IF_TRUE_ACTION_JUMP(_ulNodeId != KSNODE_WAVE_AUDIO_ENGINE, ntStatus = STATUS_INVALID_DEVICE_REQUEST, Exit);
 
     ntStatus = SetChannelMute(_uiChannel, _bMute);
@@ -746,7 +746,6 @@ NTSTATUS CMiniportWaveRT::GetBufferSizeRange(_In_  ULONG _ulNodeId, _In_ KSDATAF
     UNREFERENCED_PARAMETER(_ulNodeId);
     ASSERT(_pBufferSizeRange);
     ASSERT(_pKsDataFormatWfx);
-    DPF_ENTER(("[CMiniportWaveRTStream::GetStreamBufferSizeRange]"));
 
     _pBufferSizeRange->MinBufferBytes = (_pKsDataFormatWfx->WaveFormatEx.nAvgBytesPerSec * MIN_BUFFER_DURATION_MS) / MS_PER_SEC;
     _pBufferSizeRange->MaxBufferBytes = (_pKsDataFormatWfx->WaveFormatEx.nAvgBytesPerSec * MAX_BUFFER_DURATION_MS) / MS_PER_SEC;
@@ -764,7 +763,7 @@ NTSTATUS CMiniportWaveRT::GetVolumeChannelCount(_Out_  UINT32 *_pulChannelCount)
     PAGED_CODE ();
     ASSERT (_pulChannelCount);
 
-    DPF_ENTER(("[CMiniportWaveRT::GetVolumeChannelCount]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetVolumeChannelCount]"));
 
     if (IsSidebandDevice() && m_pSidebandDevice->IsVolumeSupported(m_DeviceType))
     {
@@ -787,7 +786,7 @@ NTSTATUS CMiniportWaveRT::GetVolumeSteppings(_Out_writes_bytes_(_ui32DataSize) P
     PAGED_CODE ();
     UINT32 ulChannelCount = _ui32DataSize / sizeof(KSPROPERTY_STEPPING_LONG);
     ASSERT (_pKsPropStepLong);
-    DPF_ENTER(("[CMiniportWaveRT::GetVolumeSteppings]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetVolumeSteppings]"));
 
     if (IsSidebandDevice() && m_pSidebandDevice->IsVolumeSupported(m_DeviceType))
     {
@@ -848,7 +847,7 @@ NTSTATUS CMiniportWaveRT::GetChannelVolume(_In_  UINT32 _uiChannel, _Out_ LONG *
 {
     PAGED_CODE ();
     ASSERT (_pVolume);
-    DPF_ENTER(("[CMiniportWaveRT::GetChannelVolume]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetChannelVolume]"));
 
     NTSTATUS status = STATUS_SUCCESS;
 
@@ -875,7 +874,7 @@ NTSTATUS CMiniportWaveRT::GetChannelVolume(_In_  UINT32 _uiChannel, _Out_ LONG *
 NTSTATUS CMiniportWaveRT::SetChannelVolume(_In_  UINT32 _uiChannel, _In_  LONG _Volume)
 {
     PAGED_CODE ();
-    DPF_ENTER(("[CMiniportWaveRT::SetChannelVolume]"));
+    //DPF_ENTER(("[CMiniportWaveRT::SetChannelVolume]"));
 
     if (IsSidebandDevice() && m_pSidebandDevice->IsVolumeSupported(m_DeviceType))
     {
@@ -915,7 +914,7 @@ NTSTATUS CMiniportWaveRT::GetPeakMeterChannelCount(_Out_  UINT32 *_pulChannelCou
     PAGED_CODE ();
     ASSERT (_pulChannelCount);
 
-    DPF_ENTER(("[CMiniportWaveRT::GetVolumeChannelCount]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetVolumeChannelCount]"));
     *_pulChannelCount = m_DeviceMaxChannels;
      return ntStatus;
 }
@@ -926,7 +925,7 @@ NTSTATUS CMiniportWaveRT::GetPeakMeterSteppings(_Out_writes_bytes_(_ui32DataSize
     UINT32 ulChannelCount = _ui32DataSize / sizeof(KSPROPERTY_STEPPING_LONG);
 
     ASSERT (_pKsPropStepLong);
-    DPF_ENTER(("[CMiniportWaveRT::GetVolumeSteppings]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetVolumeSteppings]"));
 
     ASSERT(ulChannelCount <= m_DeviceMaxChannels);
 
@@ -948,7 +947,7 @@ NTSTATUS CMiniportWaveRT::GetChannelPeakMeter(_In_  UINT32 _uiChannel, _Out_  LO
 {
     PAGED_CODE ();
     ASSERT (_plPeakMeter);
-    DPF_ENTER(("[CMiniportWaveRT::GetChannelPeakMeter]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetChannelPeakMeter]"));
 
     ASSERT(_uiChannel < m_DeviceMaxChannels);
 
@@ -977,7 +976,7 @@ NTSTATUS CMiniportWaveRT::GetMuteChannelCount(_Out_  UINT32 *_pulChannelCount)
     PAGED_CODE ();
     ASSERT (_pulChannelCount);
 
-    DPF_ENTER(("[CMiniportWaveRT::GetMuteChannelCount]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetMuteChannelCount]"));
 
     if (IsSidebandDevice() && m_pSidebandDevice->IsMuteSupported(m_DeviceType))
     {
@@ -1000,7 +999,7 @@ NTSTATUS CMiniportWaveRT::GetMuteSteppings(_Out_writes_bytes_(_ui32DataSize)  PK
     UINT32 ulChannelCount = _ui32DataSize / sizeof(KSPROPERTY_STEPPING_LONG);
 
     ASSERT (_pKsPropStepLong);
-    DPF_ENTER(("[CMiniportWaveRT::GetMuteSteppings]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetMuteSteppings]"));
 
     if (IsSidebandDevice() && m_pSidebandDevice->IsMuteSupported(m_DeviceType))
     {
@@ -1050,7 +1049,7 @@ NTSTATUS CMiniportWaveRT::GetChannelMute(_In_  UINT32 _uiChannel, _Out_  BOOL *_
 {
     PAGED_CODE ();
     ASSERT (_pbMute);
-    DPF_ENTER(("[CMiniportWaveRT::GetChannelMute]"));
+    //DPF_ENTER(("[CMiniportWaveRT::GetChannelMute]"));
 
     if (IsSidebandDevice() && m_pSidebandDevice->IsMuteSupported(m_DeviceType))
     {
@@ -1075,7 +1074,7 @@ NTSTATUS CMiniportWaveRT::GetChannelMute(_In_  UINT32 _uiChannel, _Out_  BOOL *_
 NTSTATUS CMiniportWaveRT::SetChannelMute(_In_  UINT32 _uiChannel, _In_  BOOL _bMute)
 {
     PAGED_CODE ();
-    DPF_ENTER(("[CMiniportWaveRT::SetChannelMute]"));
+    //DPF_ENTER(("[CMiniportWaveRT::SetChannelMute]"));
 
     if (IsSidebandDevice() && m_pSidebandDevice->IsMuteSupported(m_DeviceType))
     {
@@ -1126,7 +1125,7 @@ Return Value:
 --*/
 {
     PAGED_CODE ();
-    DPF_ENTER(("[CMiniportWaveRT::SetLoopbackProtection]"));
+    //DPF_ENTER(("[CMiniportWaveRT::SetLoopbackProtection]"));
     
     NTSTATUS    ntStatus    = STATUS_SUCCESS;
 

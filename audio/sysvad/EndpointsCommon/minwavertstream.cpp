@@ -112,7 +112,7 @@ Return Value:
 
     m_AudioBridge.Shutdown();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::~CMiniportWaveRTStream]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::~CMiniportWaveRTStream]"));
 } // ~CMiniportWaveRTStream
 
 //=============================================================================
@@ -1686,7 +1686,7 @@ Return Value:
 
 --*/
 {
-    DPF_ENTER(("[CMiniportWaveRTStream::GetSidebandStreamNtStatus]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::GetSidebandStreamNtStatus]"));
 
     NTSTATUS  ntStatus  = STATUS_INVALID_DEVICE_STATE;
         
@@ -1723,7 +1723,7 @@ CMiniportWaveRTStream::PropertyHandlerModulesListRequest
 
     PAGED_CODE();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::PropertyHandlerModulesListRequest]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::PropertyHandlerModulesListRequest]"));
 
     return AudioModule_GenericHandler_ModulesListRequest(
                 PropertyRequest,
@@ -1741,7 +1741,7 @@ CMiniportWaveRTStream::PropertyHandlerModuleCommand
 {
     PAGED_CODE();
 
-    DPF_ENTER(("[CMiniportWaveRTStream::PropertyHandlerModuleCommand]"));
+    //DPF_ENTER(("[CMiniportWaveRTStream::PropertyHandlerModuleCommand]"));
 
     return AudioModule_GenericHandler_ModuleCommand(
                 PropertyRequest,

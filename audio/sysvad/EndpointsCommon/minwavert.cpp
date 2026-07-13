@@ -120,7 +120,7 @@ Return Value:
 {
     PAGED_CODE();
 
-    DPF_ENTER(("[CMiniportWaveRT::~CMiniportWaveRT]"));
+    //DPF_ENTER(("[CMiniportWaveRT::~CMiniportWaveRT]"));
 
     if (m_pDeviceFormat)
     {
@@ -381,7 +381,7 @@ Return Value:
     ASSERT(UnknownAdapter_);
     ASSERT(Port_);
 
-    DPF_ENTER(("[CMiniportWaveRT::Init]"));
+    //DPF_ENTER(("[CMiniportWaveRT::Init]"));
 
     NTSTATUS ntStatus = STATUS_SUCCESS;
     size_t   size;
@@ -1392,8 +1392,6 @@ Remarks
 {
     PAGED_CODE();
     
-    DPF_ENTER(("[CMiniportWaveRT::GetAttributesFromAttributeList]"));
-
     size_t cbRemaining = _Size;
 
     *_pSignalProcessingMode = AUDIO_SIGNALPROCESSINGMODE_DEFAULT;
@@ -2115,9 +2113,7 @@ CMiniportWaveRT::PropertyHandlerProposedFormat2
     ULONG                   i;
 
     PAGED_CODE();
-
-    DPF_ENTER(("[CMiniportWaveRT::PropertyHandlerProposedFormat2]"));
-    
+        
     // All properties handled by this handler require at least a KSP_PIN descriptor.
 
     // Verify instance data stores at least KSP_PIN fields beyond KSPPROPERTY.
@@ -3158,8 +3154,18 @@ PropertyHandler_AudioBridgeConnect
 {
     PAGED_CODE();
 
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "CONNECT received");
+
     if (PropertyRequest->Verb & KSPROPERTY_TYPE_BASICSUPPORT)
     {
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "CONNECT: KSPROPERTY_TYPE_BASICSUPPORT branch");
+
         return PropertyHandler_BasicSupport(
             PropertyRequest,
             PropertyRequest->PropertyItem->Flags,
@@ -3174,20 +3180,33 @@ PropertyHandler_AudioBridgeConnect
         DbgPrintEx(
             DPFLTR_DEFAULT_ID,
             DPFLTR_TRACE_LEVEL,
-            "AudioBridge KS CONNECT received");
+            "CONNECT: KSPROPERTY_TYPE_SET branch");
 
         if (pWaveHelper == NULL)
         {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "CONNECT: pWaveHelper == NULL, returning STATUS_INVALID_PARAMETER");
             return STATUS_INVALID_PARAMETER;
         }
 
         if (PropertyRequest->Instance == NULL)
         {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "CONNECT: Instance == NULL, returning STATUS_INVALID_PARAMETER");
             return STATUS_INVALID_PARAMETER;
         }
 
         if (PropertyRequest->InstanceSize < sizeof(AUDIOBRIDGE_CONNECT_DATA))
         {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "CONNECT: InstanceSize too small (%lu), returning STATUS_BUFFER_TOO_SMALL",
+                PropertyRequest->InstanceSize);
             return STATUS_BUFFER_TOO_SMALL;
         }
 
@@ -3197,6 +3216,11 @@ PropertyHandler_AudioBridgeConnect
 
         if (connectData->Version != AUDIOBRIDGE_CONNECT_DATA_VERSION)
         {
+            DbgPrintEx(
+                DPFLTR_DEFAULT_ID,
+                DPFLTR_TRACE_LEVEL,
+                "CONNECT: Version mismatch (%u), returning STATUS_INVALID_PARAMETER",
+                connectData->Version);
             return STATUS_INVALID_PARAMETER;
         }
 
@@ -3212,19 +3236,42 @@ PropertyHandler_AudioBridgeConnect
             "Handle = 0x%I64x",
             connectData->SharedSectionHandleValue);
 
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "Calling GetActiveCaptureStream()");
+
         CMiniportWaveRTStream* pStream = pWaveHelper->GetActiveCaptureStream();
+
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "Returned pointer = %p",
+            pStream);
+
         if (pStream == NULL)
         {
             DbgPrintEx(
                 DPFLTR_DEFAULT_ID,
                 DPFLTR_TRACE_LEVEL,
-                "No active capture stream");
+                "Returning STATUS_DEVICE_NOT_READY");
 
             return STATUS_DEVICE_NOT_READY;
         }
 
+        DbgPrintEx(
+            DPFLTR_DEFAULT_ID,
+            DPFLTR_TRACE_LEVEL,
+            "Calling AudioBridgeKernel::Connect");
+
         return pStream->ConnectAudioBridge(connectData);
     }
+
+    DbgPrintEx(
+        DPFLTR_DEFAULT_ID,
+        DPFLTR_TRACE_LEVEL,
+        "CONNECT: unsupported Verb = 0x%lx, returning STATUS_INVALID_DEVICE_REQUEST",
+        PropertyRequest->Verb);
 
     return STATUS_INVALID_DEVICE_REQUEST;
 }
